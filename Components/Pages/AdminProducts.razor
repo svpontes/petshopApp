@@ -7,6 +7,7 @@
 @inject ProductAdministrationService ProductAdministration
 @inject IJSRuntime JS
 @inject ILogger<AdminProducts> Logger
+@implements IAsyncDisposable
 @rendermode InteractiveServer
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
 
@@ -17,7 +18,7 @@
 
 <PageTitle>Product Administration | Pet Love Care</PageTitle>
 
-<div class="container mt-5 pt-5 pb-5">
+<div class="container mt-5 pt-5 pb-5" @onkeydown="HandleFeedbackKey">
     <h2 class="fw-bold text-uppercase mb-4">Admin Product Inventory</h2>
 
     @* --- SECURITY LAYER --- *@
@@ -29,15 +30,9 @@
     }
     else
     {
-        @* Show validation and operation feedback without clearing failed edits. *@
-        @if (!string.IsNullOrEmpty(productError))
-        {
-            <div class="alert alert-danger rounded-0" role="alert">@productError</div>
-        }
-        @if (!string.IsNullOrEmpty(inventoryMessage))
-        {
-            <div class="alert alert-success rounded-0" role="status">@inventoryMessage</div>
-        }
+        @* Render one dismissible notice at the viewport center, without scrolling the form. *@
+        <InventoryFeedback Message="@VisibleFeedback" IsError="@(!string.IsNullOrEmpty(productError))"
+                           OnDismiss="DismissFeedback" />
         @if (isLoading)
         {
             <p role="status">Loading inventory...</p>
@@ -45,7 +40,8 @@
 
         @* Category management has its own form and authorized service. *@
         <CategoryManager @ref="categoryManager" Disabled="@(isBusy || isLoading)"
-                         OnChanged="HandleCategoriesChanged" OnBusyChanged="HandleCategoryBusyChanged" />
+                         OnChanged="HandleCategoriesChanged" OnBusyChanged="HandleCategoryBusyChanged"
+                         OnSuccess="ShowCategorySuccess" OnError="ShowCategoryError" />
 
         @* Disable editing during a load or mutation to prevent repeated submissions. *@
         <fieldset disabled="@(isBusy || isLoading || isManagingCategories)" class="border-0 p-0 m-0" style="min-width: 0;">
@@ -183,10 +179,6 @@
                                 </div>
                             </div>
 
-                            @if (!string.IsNullOrEmpty(variantMessage))
-                            {
-                                <p class="mt-2" role="status">@variantMessage</p>
-                            }
                             @if (pendingVariants.Count > 0)
                             {
                                 <h6 class="mt-3">Variants to save</h6>
@@ -292,7 +284,7 @@
                                         <button class="btn btn-sm btn-outline-primary me-2" type="button" @onclick="() => EditProduct(p)">
                                             Edit
                                         </button>
-                                        <button class="btn btn-sm btn-outline-danger" type="button" @onclick="() => DeleteProduct(p)">
+                                        <button class="btn btn-sm btn-outline-danger" type="button" @onclick="() => RequestProductDeletion(p)">
                                             Delete
                                         </button>
                                     </td>
@@ -311,6 +303,27 @@
             </div>
         </div>
         </fieldset>
+
+        @* The native modal stays centered and contains focus until the decision is made. *@
+        <dialog @ref="productDeleteDialog" class="product-delete-dialog"
+                aria-labelledby="product-delete-title" aria-describedby="product-delete-description"
+                @onkeydown="HandleProductDeleteKeyAsync">
+            <div class="product-delete-content">
+                <h3 id="product-delete-title" class="h5 fw-bold text-uppercase">Delete product?</h3>
+                <p id="product-delete-description">Delete <strong>@productToDelete?.Name</strong>?</p>
+                <p class="small text-muted">This action cannot be undone. Purchased order history will be preserved.</p>
+                @if (!string.IsNullOrEmpty(productDeleteError))
+                {
+                    <div class="alert alert-danger rounded-0" role="alert">@productDeleteError</div>
+                }
+                <div class="product-delete-actions">
+                    <button type="button" class="btn btn-outline-dark rounded-0" autofocus
+                            disabled="@isBusy" @onclick="CancelProductDeletionAsync">Cancel</button>
+                    <button type="button" class="btn btn-danger rounded-0" disabled="@isBusy"
+                            @onclick="ConfirmProductDeletionAsync">@(isBusy ? "DELETING..." : "Delete product")</button>
+                </div>
+            </div>
+        </dialog>
     }
 </div>
 
@@ -334,6 +347,12 @@
     private bool isBusy;
     private bool isManagingCategories;
     private CategoryManager? categoryManager;
+    private ElementReference productDeleteDialog;
+    private IJSObjectReference? productDeleteModule;
+    private Product? productToDelete;
+    private bool openProductDeleteAfterRender;
+    private bool disposed;
+    private string productDeleteError = "";
 
     // Search only the detached inventory returned by the authorized service.
     private IEnumerable<Product> FilteredProducts =>
@@ -361,7 +380,43 @@
     }
 
     // Keep product mutations disabled while category names and associations are changing.
-    private void HandleCategoryBusyChanged(bool busy) => isManagingCategories = busy;
+    private void HandleCategoryBusyChanged(bool busy)
+    {
+        isManagingCategories = busy;
+        if (busy) DismissFeedback();
+    }
+
+    // Hide old notices while a request is in progress; error messages take priority after it ends.
+    private string VisibleFeedback => isBusy || isLoading || isManagingCategories ? ""
+        : !string.IsNullOrEmpty(productError) ? productError
+        : !string.IsNullOrEmpty(variantMessage) ? variantMessage : inventoryMessage;
+
+    /// <summary>Clears operation feedback without changing the form, stock or selected product.</summary>
+    private void DismissFeedback()
+    {
+        productError = "";
+        inventoryMessage = "";
+        variantMessage = "";
+    }
+
+    // Escape dismisses the notice while the administrator is working anywhere in this page.
+    private void HandleFeedbackKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") DismissFeedback();
+    }
+
+    // Category and product operations share one notice so messages cannot overlap.
+    private void ShowCategorySuccess(string message)
+    {
+        DismissFeedback();
+        inventoryMessage = message;
+    }
+
+    private void ShowCategoryError(string message)
+    {
+        DismissFeedback();
+        productError = message;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -411,6 +466,7 @@
 
         productError = "";
         inventoryMessage = "";
+        variantMessage = "";
         await RefreshInventoryAsync();
     }
 
@@ -457,8 +513,7 @@
             return;
 
         isBusy = true;
-        productError = "";
-        inventoryMessage = "";
+        DismissFeedback();
         try
         {
             var isNew = editingProduct.Id == 0;
@@ -494,25 +549,71 @@
         }
     }
 
-    /// <summary>
-    /// Requests browser confirmation before invoking the protected deletion operation.
-    /// </summary>
-    private async Task DeleteProduct(Product product)
+    /// <summary>Opens confirmation without changing the product or calling the deletion service.</summary>
+    private void RequestProductDeletion(Product product)
     {
-        if (isBusy || isLoading)
+        if (isBusy || isLoading || isManagingCategories || productToDelete is not null)
+            return;
+
+        DismissFeedback();
+        productToDelete = product;
+        productDeleteError = "";
+        openProductDeleteAfterRender = true;
+    }
+
+    /// <summary>Waits until the selected product name is rendered before opening the modal.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!openProductDeleteAfterRender || disposed)
+            return;
+
+        openProductDeleteAfterRender = false;
+        try
+        {
+            productDeleteModule ??= await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./js/productDeleteDialog.js");
+            await productDeleteModule.InvokeVoidAsync("show", productDeleteDialog);
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException)
+        {
+            Logger.LogError(exception, "Product deletion dialog could not be opened.");
+            productToDelete = null;
+            productError = "We couldn't open the confirmation. Please try again.";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // Escape cancels safely, but cannot dismiss a deletion already being processed.
+    private Task HandleProductDeleteKeyAsync(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? CancelProductDeletionAsync() : Task.CompletedTask;
+
+    /// <summary>Closes confirmation without modifying inventory or the current form.</summary>
+    private async Task CancelProductDeletionAsync()
+    {
+        if (isBusy)
+            return;
+
+        if (productDeleteModule is not null)
+            await productDeleteModule.InvokeVoidAsync("close", productDeleteDialog);
+        productToDelete = null;
+        productDeleteError = "";
+    }
+
+    /// <summary>Calls the authorized service only after the administrator confirms deletion.</summary>
+    private async Task ConfirmProductDeletionAsync()
+    {
+        if (isBusy || isLoading || isManagingCategories || productToDelete is not { } product)
             return;
 
         isBusy = true;
-        productError = "";
-        inventoryMessage = "";
+        productDeleteError = "";
+        DismissFeedback();
         try
         {
-            var confirmed = await JS.InvokeAsync<bool>("confirm",
-                $"Delete \"{product.Name}\"? Purchased order history will be preserved.");
-            if (!confirmed)
-                return;
-
             var deleted = await ProductAdministration.DeleteProductAsync(product.Id);
+            if (productDeleteModule is not null)
+                await productDeleteModule.InvokeVoidAsync("close", productDeleteDialog);
+            productToDelete = null;
             if (editingProduct.Id == product.Id)
                 ResetForm();
             inventoryMessage = deleted
@@ -527,12 +628,23 @@
         catch (Exception exception)
         {
             Logger.LogError(exception, "Product deletion failed.");
-            productError = "We couldn't delete the product. Please try again.";
+            // Keep failures inside the modal, where they remain visible above its backdrop.
+            productDeleteError = "We couldn't delete the product. Please try again.";
         }
         finally
         {
             isBusy = false;
         }
+    }
+
+    /// <summary>Releases the dialog module when navigation removes this page.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (productDeleteModule is null)
+            return;
+        try { await productDeleteModule.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
     }
 
     /// <summary>
@@ -544,8 +656,7 @@
             return;
 
         isBusy = true;
-        productError = "";
-        variantMessage = "";
+        DismissFeedback();
         try
         {
             var variant = ReadVariantEditor()
@@ -596,8 +707,7 @@
     {
         if (isBusy || isLoading)
             return;
-        productError = "";
-        variantMessage = "";
+        DismissFeedback();
         var field = new FieldIdentifier(variant, nameof(ProductVariant.StockQuantity));
         if (productEditForm?.EditContext?.GetValidationMessages(field).Any() == true)
         {

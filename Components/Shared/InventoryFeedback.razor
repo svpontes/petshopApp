@@ -1,0 +1,24 @@
+@* Keep operation feedback visible at the viewport center without moving the page. *@
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <div class="inventory-feedback-layer">
+        <div class="inventory-feedback @(IsError ? "is-error" : "is-success")"
+             role="@(IsError ? "alert" : "status")"
+             aria-live="@(IsError ? "assertive" : "polite")"
+             aria-atomic="true">
+            <div class="feedback-content">
+                <strong class="feedback-title">@(IsError ? "Please review" : "Success")</strong>
+                <p class="feedback-message">@Message</p>
+            </div>
+            <button type="button" class="feedback-close" aria-label="Dismiss message" @onclick="OnDismiss">
+                <span aria-hidden="true">×</span>
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public bool IsError { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+}
