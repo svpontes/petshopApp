@@ -1,0 +1,34 @@
+/* Center confirmation in the visible viewport regardless of the inventory scroll position. */
+.product-delete-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(460px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    padding: 0;
+    border: 1px solid #ddd;
+    border-radius: 0;
+    background: #fff;
+    color: #212529;
+    box-shadow: 0 12px 48px rgb(0 0 0 / 25%);
+}
+
+/* The backdrop prevents actions on the inventory until the decision is finished. */
+.product-delete-dialog::backdrop {
+    background: rgb(0 0 0 / 50%);
+}
+
+.product-delete-content {
+    padding: 24px;
+    overflow-wrap: anywhere;
+}
+
+.product-delete-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 24px;
+}

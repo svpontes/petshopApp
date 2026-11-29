@@ -13,15 +13,15 @@
         <h3 id="category-manager-title" class="h6 mb-0 fw-bold text-uppercase">Product Categories</h3>
     </div>
     <div class="card-body">
-        @if (!string.IsNullOrEmpty(formError))
+        @if (!OnError.HasDelegate && !string.IsNullOrEmpty(formError))
         {
             <div class="alert alert-danger rounded-0" role="alert">@formError</div>
         }
-        @if (!string.IsNullOrEmpty(statusMessage))
+        @if (!OnSuccess.HasDelegate && !string.IsNullOrEmpty(statusMessage))
         {
             <div class="alert alert-success rounded-0" role="status">@statusMessage</div>
         }
-        @if (!string.IsNullOrEmpty(loadError))
+        @if (!OnError.HasDelegate && !string.IsNullOrEmpty(loadError))
         {
             <div class="alert alert-warning rounded-0" role="alert">@loadError</div>
         }
@@ -108,6 +108,9 @@
 
 @code {
     [Parameter] public bool Disabled { get; set; }
+    // The inventory page owns the shared centered notice; standalone use retains inline feedback.
+    [Parameter] public EventCallback<string> OnSuccess { get; set; }
+    [Parameter] public EventCallback<string> OnError { get; set; }
     [Parameter] public EventCallback<IReadOnlyList<CategoryInventoryItem>> OnChanged { get; set; }
     [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
     private List<CategoryInventoryItem> categories = new();
@@ -148,6 +151,7 @@
         {
             Logger.LogError(exception, "Category inventory could not be loaded.");
             loadError = "We couldn't refresh categories. Please try again.";
+            await OnError.InvokeAsync(loadError);
         }
         finally
         {
@@ -193,14 +197,20 @@
                 await CategoryAdministration.CreateCategoryAsync(form.Name);
             CancelEdit();
             statusMessage = isNew ? "Category created successfully." : "Category renamed successfully.";
+            await OnSuccess.InvokeAsync(statusMessage);
             await RefreshAsync();
         }
-        catch (ArgumentException exception) { formError = exception.Message; }
+        catch (ArgumentException exception)
+        {
+            formError = exception.Message;
+            await OnError.InvokeAsync(formError);
+        }
         catch (UnauthorizedAccessException) { NavManager.NavigateTo("/"); }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Category save failed.");
             formError = "We couldn't save the category. Please try again.";
+            await OnError.InvokeAsync(formError);
         }
         finally
         {
@@ -235,6 +245,7 @@
             Logger.LogError(exception, "Category deletion dialog could not be opened.");
             pendingDeletion = null;
             formError = "We couldn't open the confirmation. Please try again.";
+            await OnError.InvokeAsync(formError);
             await InvokeAsync(StateHasChanged);
         }
     }
@@ -266,6 +277,7 @@
             pendingDeletion = null;
             if (editingId == category.Id) CancelEdit();
             statusMessage = deleted ? "Category deleted successfully." : "This category was already removed. The list has been refreshed.";
+            await OnSuccess.InvokeAsync(statusMessage);
             await RefreshAsync();
         }
         catch (ArgumentException exception) { deleteError = exception.Message; }
