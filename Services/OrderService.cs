@@ -1,4 +1,3 @@
-
 using System.ComponentModel.DataAnnotations;
 using PetShopApp.Models;
 using PetShopApp.Data;
@@ -13,6 +12,9 @@ public sealed class CreateOrderRequest
     public string CustomerPhone { get; set; } = "";
     public string ShippingAddress { get; set; } = "";
     public List<CreateOrderLine> Items { get; set; } = new();
+
+    // A displayed total is a comparison value, never a trusted charge amount.
+    public decimal? ExpectedTotal { get; set; }
 }
 
 public sealed class CreateOrderLine
@@ -20,9 +22,12 @@ public sealed class CreateOrderLine
     public int ProductId { get; set; }
     public string Size { get; set; } = "";
     public int Quantity { get; set; }
+
+    // Optional for existing service callers; checkout always supplies its displayed unit price.
+    public decimal? ExpectedUnitPrice { get; set; }
 }
 
-public class OrderService
+public partial class OrderService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly AuthService _authService;
@@ -68,6 +73,16 @@ public class OrderService
         // Uses actual database prices and validates selected variants.
         decimal total = CalculateTotal(request, products);
 
+        // Compare every displayed line, including price changes that cancel out in the total.
+        // A mismatch throws before any stock decrement or order INSERT.
+        var currentQuote = BuildCheckoutQuote(request.Items, products);
+        if ((request.ExpectedTotal is decimal expectedTotal && expectedTotal != total) ||
+            request.Items.Zip(currentQuote.Items).Any(pair =>
+                pair.First.ExpectedUnitPrice is decimal expected && expected != pair.Second.UnitPrice))
+        {
+            throw new OrderPriceChangedException(currentQuote);
+        }
+
         var productsById = products.ToDictionary(p => p.Id);
 
         var purchasedItems = new List<OrderItem>();
@@ -103,6 +118,7 @@ public class OrderService
             UserId = customer.Id,
             CustomerName = request.CustomerName.Trim(),
             CustomerEmail = request.CustomerEmail.Trim(),
+            CustomerPhone = request.CustomerPhone.Trim(),
             ShippingAddress = request.ShippingAddress.Trim(),
             OrderDate = DateTime.UtcNow,
             Status = "Processing",
@@ -175,20 +191,7 @@ public class OrderService
         if (string.IsNullOrWhiteSpace(request.ShippingAddress))
             errors.Add("Shipping address is required.");
 
-        if (request.Items == null || request.Items.Count == 0)
-        {
-            errors.Add("The order must contain at least one item.");
-        }
-        else
-        {
-            foreach (var item in request.Items)
-            {
-                if (item == null || item.ProductId <= 0)
-                    errors.Add("Invalid product.");
-                else if (item.Quantity <= 0)
-                    errors.Add("Product quantity must be greater than zero.");
-            }
-        }
+        errors.AddRange(ValidateOrderLines(request.Items));
 
         return errors;
     }
@@ -212,42 +215,7 @@ public class OrderService
 
         foreach (var item in request.Items)
         {
-            if (!productsById.TryGetValue(item.ProductId, out var product))
-                throw new InvalidOperationException(
-                    $"Product {item.ProductId} does not exist.");
-
-            decimal unitPrice;
-
-            if (product.Variants.Count > 0)
-            {
-                var variant = product.Variants.FirstOrDefault(v =>
-                    v.ProductId == product.Id &&
-                    v.Label == item.Size);
-
-                if (variant == null)
-                    throw new InvalidOperationException(
-                        $"Invalid variant for product {product.Id}.");
-
-                unitPrice = variant.Price;
-            }
-            else
-            {
-                if (product.AvailableSizes.Count > 0 &&
-                    !product.AvailableSizes.Contains(item.Size))
-                    throw new InvalidOperationException(
-                        $"Invalid option for product {product.Id}.");
-
-                if (product.AvailableSizes.Count == 0 &&
-                    !string.IsNullOrWhiteSpace(item.Size))
-                    throw new InvalidOperationException(
-                        $"Product {product.Id} has no options.");
-
-                unitPrice = product.Price;
-            }
-
-            if (unitPrice < 0)
-                throw new InvalidOperationException(
-                    $"Product {product.Id} has an invalid price.");
+            var unitPrice = ResolveRegularUnitPrice(item, productsById);
 
             var saleUnitPrice = StorePromotion.GetSaleUnitPrice(unitPrice);
             total = checked(total + saleUnitPrice * item.Quantity);

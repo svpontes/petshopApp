@@ -56,6 +56,16 @@
 
                         <hr />
 
+                        <h3 class="h6 fw-bold">Delivery Contact</h3>
+                        <p class="mb-1">@order.CustomerName</p>
+                        <p class="mb-1">@order.CustomerEmail</p>
+                        @if (!string.IsNullOrWhiteSpace(order.CustomerPhone))
+                        {
+                            <p class="mb-1">Phone: @order.CustomerPhone</p>
+                        }
+                        <p>@order.ShippingAddress</p>
+                        <hr />
+
                         <h3 class="h6 fw-bold">Purchased Items</h3>
 
                         <ul class="list-group list-group-flush">
