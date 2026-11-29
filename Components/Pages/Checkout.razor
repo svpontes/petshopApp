@@ -1,6 +1,7 @@
 @page "/checkout"
 @using System.ComponentModel.DataAnnotations
 @using PetShopApp.Services
+@using Microsoft.Extensions.Logging
 @using PetShopApp.Models
 @using System.Text.Json
 @using Microsoft.EntityFrameworkCore
@@ -10,6 +11,8 @@
 @inject NavigationManager NavManager
 @inject AuthService AuthService
 @inject OrderService OrderService
+@inject CartSessionStore CartStore
+@inject Microsoft.Extensions.Logging.ILogger<Checkout> Logger
 
 @* --- CHECKOUT COMPONENT ---
     Purpose: Orchestrates the final purchase flow. It collects user billing/shipping info,
@@ -30,14 +33,14 @@
     @if (CartService.CartItems.Any())
     {
         <div class="row g-4">
-            @* --- LEFT COLUMN: BILLING & PAYMENT FORM --- *@
+            @* --- LEFT COLUMN: DELIVERY DETAILS --- *@
             <div class="col-lg-7">
                 <div class="bg-dark text-white p-3 mb-4">
                     <h3 class="h4 mb-0 text-uppercase fw-bold text-center" style="letter-spacing: 2px;">Checkout</h3>
                 </div>
 
                 <div class="p-2">
-                    <h5 class="fw-bold mb-4">Billing Details</h5>
+                    <h5 class="fw-bold mb-4">Delivery Details</h5>
 
                     @* EditForm: Manages the checkout form state and triggers HandleCheckout only if validation passes *@
                     @if (!string.IsNullOrEmpty(errorMessage))
@@ -53,52 +56,52 @@
                         
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label class="form-label fw-bold">First Name</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.FirstName" />
+                                <label for="checkout-firstname" class="form-label fw-bold">First Name</label>
+                                <InputText id="checkout-firstname" class="form-control rounded-0" @bind-Value="checkoutModel.FirstName" />
                                 <ValidationMessage For="@(() => checkoutModel.FirstName)" />
                             </div>
 
                             <div class="col-md-6 mb-3">
-                                <label class="form-label fw-bold">Last Name</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.LastName" />
+                                <label for="checkout-lastname" class="form-label fw-bold">Last Name</label>
+                                <InputText id="checkout-lastname" class="form-control rounded-0" @bind-Value="checkoutModel.LastName" />
                                 <ValidationMessage For="@(() => checkoutModel.LastName)" />
                             </div>
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Email</label>
-                            <InputText class="form-control rounded-0" @bind-Value="checkoutModel.Email" />
+                            <label for="checkout-email" class="form-label fw-bold">Email</label>
+                            <InputText id="checkout-email" class="form-control rounded-0" @bind-Value="checkoutModel.Email" />
                             <ValidationMessage For="@(() => checkoutModel.Email)" />
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Phone</label>
-                            <InputText class="form-control rounded-0" @bind-Value="checkoutModel.Phone" />
+                            <label for="checkout-phone" class="form-label fw-bold">Phone</label>
+                            <InputText id="checkout-phone" class="form-control rounded-0" @bind-Value="checkoutModel.Phone" />
                             <ValidationMessage For="@(() => checkoutModel.Phone)" />
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Address</label>
-                            <InputText class="form-control rounded-0" @bind-Value="checkoutModel.Address" />
+                            <label for="checkout-address" class="form-label fw-bold">Address</label>
+                            <InputText id="checkout-address" class="form-control rounded-0" @bind-Value="checkoutModel.Address" />
                             <ValidationMessage For="@(() => checkoutModel.Address)" />
                         </div>
 
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label class="form-label fw-bold">City</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.City" />
+                                <label for="checkout-city" class="form-label fw-bold">City</label>
+                                <InputText id="checkout-city" class="form-control rounded-0" @bind-Value="checkoutModel.City" />
                                 <ValidationMessage For="@(() => checkoutModel.City)" />
                             </div>
 
                             <div class="col-md-3 mb-3">
-                                <label class="form-label fw-bold">Postal Code</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.PostalCode" />
+                                <label for="checkout-postalcode" class="form-label fw-bold">Postal Code</label>
+                                <InputText id="checkout-postalcode" class="form-control rounded-0" @bind-Value="checkoutModel.PostalCode" />
                                 <ValidationMessage For="@(() => checkoutModel.PostalCode)" />
                             </div>
 
                             <div class="col-md-3 mb-3">
-                                <label class="form-label fw-bold">Country</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.Country" />
+                                <label for="checkout-country" class="form-label fw-bold">Country</label>
+                                <InputText id="checkout-country" class="form-control rounded-0" @bind-Value="checkoutModel.Country" />
                                 <ValidationMessage For="@(() => checkoutModel.Country)" />
                             </div>
                         </div>
@@ -134,7 +137,11 @@
                                     </a>
                                 </h6>
                                 <small class="text-secondary text-uppercase" style="font-size: 0.7rem;">
-                                    SIZE: @item.Size | QTY: @item.Quantity
+                                    @if (!string.IsNullOrWhiteSpace(item.Size))
+                                    {
+                                        <span>OPTION: @item.Size | </span>
+                                    }
+                                    QTY: @item.Quantity
                                 </small>
                             </div>
 
@@ -216,7 +223,7 @@
         if (isProcessing)
             return;
 
-        if (AuthService.CurrentUser is null)
+        if (AuthService.CurrentUser is not { } customer)
         {
             NavManager.NavigateTo("/login");
             return;
@@ -249,13 +256,32 @@
 
             int savedOrderId = await OrderService.CreateOrderAsync(request);
 
-            CartService.ClearCart();
-            NavManager.NavigateTo($"/order-success/{savedOrderId}");
+            // The order is already saved. A browser storage error must not report it as failed.
+            if (AuthService.CurrentUser?.Id == customer.Id)
+            {
+                CartService.ClearCart();
+                try
+                {
+                    await CartStore.SaveAsync();
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "The order was saved, but the browser bag could not be cleared.");
+                }
+            }
+
+            NavManager.NavigateTo(AuthService.CurrentUser?.Id == customer.Id
+                ? $"/order-success/{savedOrderId}"
+                : "/login");
         }
         catch (StockUnavailableException ex)
         {
             // Keep form values and cart selections so the customer can correct the quantity.
             errorMessage = ex.Message;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            errorMessage = "Your session has expired. Please sign in again.";
         }
         catch (ArgumentException ex)
         {
@@ -263,7 +289,7 @@
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex);
+            Logger.LogError(ex, "Checkout failed.");
             errorMessage = "Your order could not be placed. Please try again.";
         }
         finally
@@ -275,11 +301,11 @@
     public class CheckoutModel
     {
         [Required(ErrorMessage = "First name is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string FirstName { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Last name is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string LastName { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Email is required.")]
@@ -294,7 +320,7 @@
         public string Address { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "City is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string City { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Postal code is required.")]
@@ -302,7 +328,7 @@
         public string PostalCode { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Country is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string Country { get; set; } = string.Empty;
 
     }

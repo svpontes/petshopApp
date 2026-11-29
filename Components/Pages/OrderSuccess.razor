@@ -1,12 +1,11 @@
 @page "/order-success/{OrderId:int}"
-@using Microsoft.EntityFrameworkCore
 @using PetShopApp.Models
-@using PetShopApp.Data
 @using PetShopApp.Services
+@using Microsoft.Extensions.Logging
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject NavigationManager NavManager
-@inject IDbContextFactory<ApplicationDbContext> DbFactory
-@inject AuthService AuthService
+@inject OrderService OrderService
+@inject ILogger<OrderSuccess> Logger
 
 <PageTitle>Order Confirmation | Pet Love Care</PageTitle>
 
@@ -28,8 +27,7 @@
             {
                 <h1 class="h3 fw-bold">Order not available</h1>
                 <p>
-                    Please sign in to view your order.
-                    The order must belong to your account.
+                    This order could not be found or is not available to your account.
                 </p>
             }
             else
@@ -114,48 +112,38 @@
     private Order? order;
     private bool isLoading = true;
     private bool loadFailed;
+    private int loadVersion;
 
     protected override async Task OnParametersSetAsync()
     {
-         // Reject deleted accounts and sessions with an invalid security stamp.
-        if (!await AuthService.IsAuthorizedAsync())
-        {
-            NavManager.NavigateTo("/login");
-            return;
-        }
+        // A slower request for an earlier URL must not replace the current order.
+        var version = ++loadVersion;
+        var requestedId = OrderId;
         order = null;
         loadFailed = false;
         isLoading = true;
 
-        var customer = AuthService.CurrentUser;
-
-        if (customer is null || OrderId <= 0)
-        {
-            isLoading = false;
-            return;
-        }
-
         try
         {
-            await using var db = await DbFactory.CreateDbContextAsync();
-
-            var savedOrder = await db.Orders
-                .AsNoTracking()
-                .FirstOrDefaultAsync(o =>
-                    o.Id == OrderId &&
-                    o.UserId == customer.Id);
-
-            if (ReferenceEquals(AuthService.CurrentUser, customer))
+            var savedOrder = await OrderService.GetCustomerOrderAsync(requestedId);
+            if (version == loadVersion)
                 order = savedOrder;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            if (version == loadVersion)
+                NavManager.NavigateTo("/login");
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex);
-            loadFailed = true;
+            Logger.LogError(ex, "Could not load order confirmation.");
+            if (version == loadVersion)
+                loadFailed = true;
         }
         finally
         {
-            isLoading = false;
+            if (version == loadVersion)
+                isLoading = false;
         }
     }
 }

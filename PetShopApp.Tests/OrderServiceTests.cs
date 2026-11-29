@@ -216,6 +216,152 @@ public sealed class OrderServiceTests
         Assert.Equal("", Assert.Single(order.OrderItems).Size);
     }
 
+    [Fact]
+    public async Task CustomerConfirmation_ReturnsOnlyOwnedOrderAndDoesNotCreateAnotherOrder()
+    {
+        await using var setup = await OrderDatabase.CreateAsync();
+        await using var buyer = await setup.CustomerScopeAsync();
+        await using var other = await setup.CustomerScopeAsync(secondCustomer: true);
+        var service = Service(buyer);
+        var id = await service.CreateOrderAsync(Request(new CreateOrderLine
+        {
+            ProductId = setup.CollarId, Quantity = 2
+        }));
+
+        var first = await service.GetCustomerOrderAsync(id);
+        var refreshed = await service.GetCustomerOrderAsync(id);
+        Assert.NotNull(first);
+        Assert.NotNull(refreshed);
+        Assert.Equal(id, first.Id);
+        Assert.Equal(first.SerializedItems, refreshed.SerializedItems);
+        Assert.Equal(35.98m, refreshed.TotalAmount);
+        Assert.Null(await Service(other).GetCustomerOrderAsync(id));
+        Assert.Null(await service.GetCustomerOrderAsync(int.MaxValue));
+        await using var db = setup.NewContext();
+        Assert.Equal(1, await db.Orders.CountAsync());
+    }
+
+    [Fact]
+    public async Task SignedOutCustomer_CannotReadConfirmation()
+    {
+        await using var setup = await OrderDatabase.CreateAsync();
+        await using var buyer = await setup.CustomerScopeAsync();
+        var service = Service(buyer);
+        var id = await service.CreateOrderAsync(Request(new CreateOrderLine
+        {
+            ProductId = setup.CollarId, Quantity = 1
+        }));
+        buyer.ServiceProvider.GetRequiredService<AuthService>().ClearSession();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetCustomerOrderAsync(id));
+    }
+
+    [Fact]
+    public async Task AdminOrders_ListsNewestFirstAndPreservesPurchaseDetailsDuringStatusUpdates()
+    {
+        await using var setup = await OrderDatabase.CreateAsync();
+        await using var buyer = await setup.CustomerScopeAsync();
+        await using var admin = await setup.AdminScopeAsync();
+        var customerService = Service(buyer);
+        var adminService = Service(admin);
+        var firstId = await customerService.CreateOrderAsync(Request(new CreateOrderLine
+        {
+            ProductId = setup.CollarId, Quantity = 1
+        }));
+        var secondId = await customerService.CreateOrderAsync(Request(new CreateOrderLine
+        {
+            ProductId = setup.CollarId, Quantity = 2
+        }));
+        var orders = await adminService.GetAdminOrdersAsync();
+        Assert.Equal(new[] { secondId, firstId }, orders.Select(o => o.Id).ToArray());
+        var before = orders[0];
+
+        await adminService.UpdateOrderStatusAsync(secondId, "Shipped");
+        Assert.Equal("Shipped", (await customerService.GetCustomerOrderAsync(secondId))!.Status);
+        await adminService.UpdateOrderStatusAsync(secondId, "Delivered");
+
+        // Read through a new context, just as a customer would after refreshing.
+        var after = (await customerService.GetCustomerOrderAsync(secondId))!;
+        Assert.Equal("Delivered", after.Status);
+        Assert.Equal(before.SerializedItems, after.SerializedItems);
+        Assert.Equal(before.TotalAmount, after.TotalAmount);
+        Assert.Equal(before.UserId, after.UserId);
+        Assert.Equal(before.ShippingAddress, after.ShippingAddress);
+        Assert.Equal("Processing", (await customerService.GetCustomerOrderAsync(firstId))!.Status);
+    }
+
+    [Theory]
+    [InlineData("Delivered")]
+    [InlineData("Cancelled")]
+    [InlineData("Processing")]
+    [InlineData("Unknown")]
+    public async Task AdminOrders_RejectsInvalidStatusChanges(string status)
+    {
+        await using var setup = await OrderDatabase.CreateAsync();
+        await using var buyer = await setup.CustomerScopeAsync();
+        await using var admin = await setup.AdminScopeAsync();
+        var id = await Service(buyer).CreateOrderAsync(Request(new CreateOrderLine
+        {
+            ProductId = setup.CollarId, Quantity = 1
+        }));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(admin).UpdateOrderStatusAsync(id, status));
+        Assert.Equal("Processing", (await Service(buyer).GetCustomerOrderAsync(id))!.Status);
+    }
+
+    [Fact]
+    public async Task AdminOrders_RejectsRepeatedAndBackwardUpdates()
+    {
+        await using var setup = await OrderDatabase.CreateAsync();
+        await using var buyer = await setup.CustomerScopeAsync();
+        await using var admin = await setup.AdminScopeAsync();
+        var id = await Service(buyer).CreateOrderAsync(Request(new CreateOrderLine
+        {
+            ProductId = setup.CollarId, Quantity = 1
+        }));
+        var service = Service(admin);
+        await service.UpdateOrderStatusAsync(id, "Shipped");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateOrderStatusAsync(id, "Shipped"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateOrderStatusAsync(id, "Processing"));
+        await service.UpdateOrderStatusAsync(id, "Delivered");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateOrderStatusAsync(id, "Shipped"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateOrderStatusAsync(int.MaxValue, "Shipped"));
+        Assert.Equal("Delivered", (await Service(buyer).GetCustomerOrderAsync(id))!.Status);
+    }
+
+    [Fact]
+    public async Task AdminOrders_CustomerAndSignedOutUserCannotReadOrUpdateOrders()
+    {
+        await using var setup = await OrderDatabase.CreateAsync();
+        await using var buyer = await setup.CustomerScopeAsync();
+        var service = Service(buyer);
+        var id = await service.CreateOrderAsync(Request(new CreateOrderLine
+        {
+            ProductId = setup.CollarId, Quantity = 1
+        }));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAdminOrdersAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateOrderStatusAsync(id, "Shipped"));
+        buyer.ServiceProvider.GetRequiredService<AuthService>().ClearSession();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAdminOrdersAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateOrderStatusAsync(id, "Shipped"));
+        await using var db = setup.NewContext();
+        Assert.Equal("Processing", (await db.Orders.AsNoTracking().SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task AdminOrders_RevokedRoleCannotUseExistingSession()
+    {
+        await using var setup = await OrderDatabase.CreateAsync();
+        await using var admin = await setup.AdminScopeAsync();
+        var service = Service(admin);
+        Assert.Empty(await service.GetAdminOrdersAsync());
+        var users = admin.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var account = await users.FindByEmailAsync("admin@example.invalid");
+        Assert.NotNull(account);
+        Assert.True((await users.RemoveFromRoleAsync(account, "Admin")).Succeeded);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAdminOrdersAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateOrderStatusAsync(1, "Shipped"));
+    }
+
     // Resolve the real service in the same scope as its authenticated customer.
     private static OrderService Service(AsyncServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<OrderService>();
@@ -325,6 +471,33 @@ public sealed class OrderServiceTests
             var claims = scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<User>>();
             await scope.ServiceProvider.GetRequiredService<AuthService>().InitializeAsync(await claims.CreateAsync(user));
             return scope;
+        }
+
+        public async Task<AsyncServiceScope> AdminScopeAsync()
+        {
+            var scope = provider.CreateAsyncScope();
+            try
+            {
+                var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<int>>>();
+                if (!await roles.RoleExistsAsync("Admin"))
+                    Assert.True((await roles.CreateAsync(new IdentityRole<int>("Admin"))).Succeeded);
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+                var admin = new User
+                {
+                    Name = "Order test admin", UserName = "admin@example.invalid",
+                    Email = "admin@example.invalid"
+                };
+                Assert.True((await users.CreateAsync(admin, "Order#2026Tests")).Succeeded);
+                Assert.True((await users.AddToRoleAsync(admin, "Admin")).Succeeded);
+                var claims = scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<User>>();
+                await scope.ServiceProvider.GetRequiredService<AuthService>().InitializeAsync(await claims.CreateAsync(admin));
+                return scope;
+            }
+            catch
+            {
+                await scope.DisposeAsync();
+                throw;
+            }
         }
 
         /// <summary>Inspects a fresh context to detect partial writes hidden by tracked entities.</summary>
