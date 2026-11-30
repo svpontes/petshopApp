@@ -1,3 +1,7 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.JSInterop;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Identity;
@@ -271,6 +275,169 @@ public sealed class CheckoutTests
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
+    /// <summary>International names and places must pass the same validation used by the form.</summary>
+    [Theory]
+    [InlineData("Sérgio", "São Paulo")]
+    [InlineData("Anne-Marie", "Saint-Étienne")]
+    [InlineData("D’Ávila", "L’Haÿ-les-Roses")]
+    public void CheckoutValidation_AcceptsAccentsApostrophesAndHyphens(string name, string city)
+    {
+        var model = new Checkout.CheckoutModel
+        {
+            FirstName = name, LastName = "Pontes", Email = "buyer@example.invalid",
+            Phone = "912345678", Address = "Test street 1", City = city,
+            PostalCode = "1234-567", Country = "Côte d’Ivoire"
+        };
+        var errors = new List<ValidationResult>();
+        Assert.True(Validator.TryValidateObject(model, new ValidationContext(model), errors, true),
+            string.Join("; ", errors.Select(error => error.ErrorMessage)));
+    }
+
+    /// <summary>Completing a purchase must remove only its quantities and persist later selections.</summary>
+    [Fact]
+    public async Task CartCompletion_PreservesAdditionalItemsAndPersistsTheRemainingBag()
+    {
+        await using var setup = await CheckoutDatabase.CreateAsync();
+        await using var scope = await setup.CustomerScopeAsync();
+        var store = scope.ServiceProvider.GetRequiredService<CartSessionStore>();
+        var cart = scope.ServiceProvider.GetRequiredService<CartService>();
+        var customer = scope.ServiceProvider.GetRequiredService<AuthService>().CurrentUser!;
+        await store.RestoreAsync();
+        await using var db = setup.NewContext();
+        var plain = await db.Products.SingleAsync(item => item.Id == setup.PlainId);
+        var shirt = await db.Products.SingleAsync(item => item.Id == setup.ShirtId);
+        Assert.True(cart.AddToCart(plain, "", 2));
+        var quote = await Service(scope).GetCheckoutQuoteAsync([setup.Line("plain", 2)]);
+        var id = await Service(scope).CreateOrderAsync(Request(quote));
+
+        // These additions happened after the customer submitted the displayed two-unit order.
+        Assert.True(cart.AddToCart(plain, "", 1));
+        Assert.True(cart.AddToCart(shirt, "M", 1));
+        Assert.True(await store.CompletePurchaseAsync(customer, quote.Items));
+        Assert.Equal(1, cart.CartItems.Single(item => item.Product.Id == setup.PlainId).Quantity);
+        Assert.Equal(1, cart.CartItems.Single(item => item.Product.Id == setup.ShirtId).Quantity);
+        var saved = await ReadStoredCartAsync(scope);
+        Assert.Equal(customer.Id, saved.OwnerId);
+        Assert.Equal(2, saved.Lines.Count);
+        Assert.All(saved.Lines, line => Assert.Equal(1, line.Quantity));
+        Assert.Equal(id, (await db.Orders.AsNoTracking().SingleAsync()).Id);
+    }
+
+    /// <summary>A failure of browser storage after commit must not undo the saved order.</summary>
+    [Fact]
+    public async Task CartCompletion_StorageFailureLeavesTheCommittedOrderAndClearedMemoryIntact()
+    {
+        await using var setup = await CheckoutDatabase.CreateAsync();
+        await using var scope = await setup.CustomerScopeAsync();
+        var store = scope.ServiceProvider.GetRequiredService<CartSessionStore>();
+        var cart = scope.ServiceProvider.GetRequiredService<CartService>();
+        var browser = scope.ServiceProvider.GetRequiredService<TestBrowserStorage>();
+        var customer = scope.ServiceProvider.GetRequiredService<AuthService>().CurrentUser!;
+        await store.RestoreAsync();
+        await using var db = setup.NewContext();
+        Assert.True(cart.AddToCart(await db.Products.SingleAsync(item => item.Id == setup.PlainId), "", 2));
+        var quote = await Service(scope).GetCheckoutQuoteAsync([setup.Line("plain", 2)]);
+        var id = await Service(scope).CreateOrderAsync(Request(quote));
+        browser.ThrowOnWrite = true;
+
+        await Assert.ThrowsAsync<JSException>(() => store.CompletePurchaseAsync(customer, quote.Items));
+        Assert.Empty(cart.CartItems);
+        var order = Assert.Single(await db.Orders.AsNoTracking().ToListAsync());
+        Assert.Equal(id, order.Id);
+        Assert.Equal(36m, order.TotalAmount);
+        Assert.Equal(6, (await db.Products.AsNoTracking().SingleAsync(item => item.Id == setup.PlainId)).StockQuantity);
+    }
+
+    /// <summary>Changing accounts or signing in again must not let an earlier checkout clear the new bag.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CartCompletion_ChangedSessionCannotModifyTheCurrentBag(bool sameAccount)
+    {
+        await using var setup = await CheckoutDatabase.CreateAsync();
+        await using var scope = await setup.CustomerScopeAsync();
+        var store = scope.ServiceProvider.GetRequiredService<CartSessionStore>();
+        var cart = scope.ServiceProvider.GetRequiredService<CartService>();
+        var auth = scope.ServiceProvider.GetRequiredService<AuthService>();
+        var previousCustomer = auth.CurrentUser!;
+        var quote = await Service(scope).GetCheckoutQuoteAsync([setup.Line("plain", 1)]);
+        await store.RestoreAsync();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var current = await users.FindByIdAsync(previousCustomer.Id.ToString());
+        if (!sameAccount)
+        {
+            current = new User { Name = "Other buyer", Email = "other@example.invalid", UserName = "other@example.invalid" };
+            Assert.True((await users.CreateAsync(current, "Checkout#2026Test")).Succeeded);
+        }
+        var claims = scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<User>>();
+        await auth.InitializeAsync(await claims.CreateAsync(current!));
+        Assert.NotSame(previousCustomer, auth.CurrentUser);
+        await store.RestoreAsync();
+        await using var db = setup.NewContext();
+        Assert.True(cart.AddToCart(await db.Products.SingleAsync(item => item.Id == setup.PlainId), "", 3));
+        await store.SaveAsync();
+        var browser = scope.ServiceProvider.GetRequiredService<TestBrowserStorage>();
+        var writes = browser.WriteCount;
+
+        Assert.False(await store.CompletePurchaseAsync(previousCustomer, quote.Items));
+        Assert.Equal(3, Assert.Single(cart.CartItems).Quantity);
+        Assert.Equal(writes, browser.WriteCount);
+        Assert.Equal(auth.CurrentUser!.Id, (await ReadStoredCartAsync(scope)).OwnerId);
+    }
+
+    /// <summary>Queued persistence operations must not restore quantities already purchased.</summary>
+    [Fact]
+    public async Task CartCompletion_QueuedSaveCannotResurrectPurchasedItems()
+    {
+        await using var setup = await CheckoutDatabase.CreateAsync();
+        await using var scope = await setup.CustomerScopeAsync();
+        var store = scope.ServiceProvider.GetRequiredService<CartSessionStore>();
+        var cart = scope.ServiceProvider.GetRequiredService<CartService>();
+        var browser = scope.ServiceProvider.GetRequiredService<TestBrowserStorage>();
+        var customer = scope.ServiceProvider.GetRequiredService<AuthService>().CurrentUser!;
+        await store.RestoreAsync();
+        await using var db = setup.NewContext();
+        Assert.True(cart.AddToCart(await db.Products.SingleAsync(item => item.Id == setup.PlainId), "", 2));
+        await store.SaveAsync();
+        var quote = await Service(scope).GetCheckoutQuoteAsync([setup.Line("plain", 2)]);
+        browser.PauseNextWrite = true;
+        var completion = store.CompletePurchaseAsync(customer, quote.Items);
+        await browser.WriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var queuedSave = store.SaveAsync();
+        browser.ResumeWrite.TrySetResult();
+        Assert.True(await completion);
+        await queuedSave;
+        Assert.Empty((await ReadStoredCartAsync(scope)).Lines);
+        Assert.Empty(cart.CartItems);
+    }
+
+    /// <summary>Reject malformed completion input before any visible cart quantity can be changed.</summary>
+    [Fact]
+    public async Task CartCompletion_RejectsNonpositivePurchasedQuantitiesWithoutChangingTheBag()
+    {
+        await using var setup = await CheckoutDatabase.CreateAsync();
+        await using var scope = await setup.CustomerScopeAsync();
+        var store = scope.ServiceProvider.GetRequiredService<CartSessionStore>();
+        var cart = scope.ServiceProvider.GetRequiredService<CartService>();
+        var customer = scope.ServiceProvider.GetRequiredService<AuthService>().CurrentUser!;
+        await store.RestoreAsync();
+        await using var db = setup.NewContext();
+        Assert.True(cart.AddToCart(await db.Products.SingleAsync(item => item.Id == setup.PlainId), "", 2));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.CompletePurchaseAsync(customer,
+            [new CheckoutQuoteLine(setup.PlainId, "Collar", "", "", -1, 18m)]));
+        Assert.Equal(2, Assert.Single(cart.CartItems).Quantity);
+    }
+
+    // Decrypt through the real protected-storage implementation, not through a test-only cart format.
+    private static async Task<CartSessionStore.StoredCart> ReadStoredCartAsync(AsyncServiceScope scope)
+    {
+        var stored = await scope.ServiceProvider.GetRequiredService<ProtectedSessionStorage>()
+            .GetAsync<CartSessionStore.StoredCart>("PetShopApp.Cart.v2");
+        Assert.True(stored.Success);
+        Assert.NotNull(stored.Value);
+        return stored.Value;
+    }
+
     // Copy the displayed quote into comparison fields; the service still computes the saved amounts.
     private static CreateOrderRequest Request(CheckoutQuote quote) => new()
     {
@@ -308,6 +475,11 @@ public sealed class CheckoutTests
             services.AddScoped<AuthService>();
             services.AddScoped<OrderService>();
             services.AddScoped<CartService>();
+            services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
+            services.AddScoped<TestBrowserStorage>();
+            services.AddScoped<IJSRuntime>(provider => provider.GetRequiredService<TestBrowserStorage>());
+            services.AddScoped<ProtectedSessionStorage>();
+            services.AddScoped<CartSessionStore>();
             services.AddScoped<NavigationManager, TestNavigation>();
             Provider = services.BuildServiceProvider();
         }
@@ -385,6 +557,46 @@ public sealed class CheckoutTests
         {
             await Provider.DisposeAsync();
             await connection.DisposeAsync();
+        }
+    }
+
+    /// <summary>Simulates only sessionStorage while exercising real encryption and cart ownership logic.</summary>
+    private sealed class TestBrowserStorage : IJSRuntime
+    {
+        private readonly Dictionary<string, string> values = new();
+        public bool ThrowOnWrite { get; set; }
+        public bool PauseNextWrite { get; set; }
+        public int WriteCount { get; private set; }
+        public TaskCompletionSource WriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ResumeWrite { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TestBrowserStorage() { }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var key = (string)args![0]!;
+            object? result = null;
+            switch (identifier)
+            {
+                case "sessionStorage.getItem": values.TryGetValue(key, out var value); result = value; break;
+                case "sessionStorage.removeItem": values.Remove(key); break;
+                case "sessionStorage.setItem":
+                    WriteCount++;
+                    if (ThrowOnWrite) throw new JSException("Browser storage unavailable.");
+                    if (PauseNextWrite)
+                    {
+                        PauseNextWrite = false;
+                        WriteStarted.TrySetResult();
+                        await ResumeWrite.Task.WaitAsync(cancellationToken);
+                    }
+                    values[key] = (string)args[1]!;
+                    break;
+                default: throw new NotSupportedException(identifier);
+            }
+            return result is null ? default! : (TValue)result;
         }
     }
 

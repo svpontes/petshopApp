@@ -8,6 +8,7 @@
 @inject NavigationManager NavManager
 @inject AuthService AuthService
 @inject OrderService OrderService
+@inject CartSessionStore CartStore
 @inject ILogger<Checkout> Logger
 @implements IDisposable
 
@@ -30,14 +31,14 @@
     @if (CartService.CartItems.Any())
     {
         <div class="row g-4">
-            @* --- LEFT COLUMN: BILLING & PAYMENT FORM --- *@
+            @* --- LEFT COLUMN: DELIVERY DETAILS --- *@
             <div class="col-lg-7">
                 <div class="bg-dark text-white p-3 mb-4">
                     <h3 class="h4 mb-0 text-uppercase fw-bold text-center" style="letter-spacing: 2px;">Checkout</h3>
                 </div>
 
                 <div class="p-2">
-                    <h5 class="fw-bold mb-4">Billing Details</h5>
+                    <h5 class="fw-bold mb-4">Delivery Details</h5>
 
                     @* EditForm: Manages the checkout form state and triggers HandleCheckout only if validation passes *@
                     @if (!string.IsNullOrEmpty(errorMessage))
@@ -153,7 +154,11 @@
                                     </a>
                                 </h6>
                                 <small class="text-secondary text-uppercase" style="font-size: 0.7rem;">
-                                    SIZE: @item.Size | QTY: @item.Quantity
+                                    @if (!string.IsNullOrWhiteSpace(item.Size))
+                                    {
+                                        <span>OPTION: @item.Size | </span>
+                                    }
+                                    QTY: @item.Quantity
                                 </small>
                                 <div class="small text-secondary">Unit price: @item.UnitPrice.ToString("C")</div>
                             </div>
@@ -292,6 +297,11 @@
     {
         if (isProcessing || isLoadingQuote || quote is not { } displayed)
             return;
+        if (AuthService.CurrentUser is not { } customer)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
         if (!MatchesCart(displayed))
         {
             await RefreshQuoteAsync();
@@ -318,12 +328,20 @@
         {
             var savedOrderId = await OrderService.CreateOrderAsync(request);
 
-            // Normally empty the bag; preserve additions made through another control during submission.
-            if (MatchesCart(displayed)) CartService.ClearCart();
-            else
-                foreach (var item in displayed.Items)
-                    CartService.UpdateQuantity(item.ProductId, item.Size, -item.Quantity);
-            NavManager.NavigateTo($"/order-success/{savedOrderId}");
+            // The order is committed. Browser persistence must never make it appear to have failed.
+            try
+            {
+                var completed = await CartStore.CompletePurchaseAsync(customer, displayed.Items);
+                if (!completed && ReferenceEquals(AuthService.CurrentUser, customer))
+                    Logger.LogWarning("Order {OrderId} was saved, but its shopping session was not ready for cart completion.", savedOrderId);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning(exception, "Order {OrderId} was saved, but the browser bag could not be persisted.", savedOrderId);
+            }
+            // An account switch must not clear another customer's bag or expose this confirmation.
+            NavManager.NavigateTo(ReferenceEquals(AuthService.CurrentUser, customer)
+                ? $"/order-success/{savedOrderId}" : "/login");
         }
         catch (OrderPriceChangedException exception)
         {
@@ -367,11 +385,11 @@
     public class CheckoutModel
     {
         [Required(ErrorMessage = "First name is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string FirstName { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Last name is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string LastName { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Email is required.")]
@@ -386,7 +404,7 @@
         public string Address { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "City is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string City { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Postal code is required.")]
@@ -394,7 +412,7 @@
         public string PostalCode { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Country is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string Country { get; set; } = string.Empty;
 
     }

@@ -167,6 +167,84 @@ public partial class OrderService
         return order.Id;
     }
 
+    /// <summary>Returns only an order owned by the current customer, rechecking the session before returning.</summary>
+    public async Task<Order?> GetCustomerOrderAsync(int orderId)
+    {
+        var customer = _authService.CurrentUser;
+        if (customer is null || !await _authService.IsAuthorizedAsync())
+            throw new UnauthorizedAccessException("Please sign in again.");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var order = await db.Orders.AsNoTracking()
+            .SingleOrDefaultAsync(o => o.Id == orderId && o.UserId == customer.Id);
+
+        if (!await _authService.IsAuthorizedAsync() ||
+            !ReferenceEquals(_authService.CurrentUser, customer))
+            throw new UnauthorizedAccessException("Your session has changed.");
+
+        return order;
+    }
+
+    /// <summary>Lists saved purchase snapshots newest first after checking current administrator membership.</summary>
+    public async Task<List<Order>> GetAdminOrdersAsync()
+    {
+        var admin = _authService.CurrentUser;
+        if (admin is null || !await _authService.IsAuthorizedAsync(requireAdmin: true))
+            throw new UnauthorizedAccessException("Administrator access is required.");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var orders = await db.Orders.AsNoTracking()
+            .OrderByDescending(o => o.OrderDate)
+            .ThenByDescending(o => o.Id)
+            .ToListAsync();
+
+        if (!await _authService.IsAuthorizedAsync(requireAdmin: true) ||
+            !ReferenceEquals(_authService.CurrentUser, admin))
+            throw new UnauthorizedAccessException("Administrator access is required.");
+
+        return orders;
+    }
+
+    /// <summary>Defines the supported fulfillment workflow without introducing cancellation or payment states.</summary>
+    public static string? NextStatus(string currentStatus) => currentStatus switch
+    {
+        "Processing" => "Shipped",
+        "Shipped" => "Delivered",
+        _ => null
+    };
+
+    /// <summary>Changes only the fulfillment status and rejects stale or unauthorized administrative updates.</summary>
+    public async Task UpdateOrderStatusAsync(int orderId, string newStatus)
+    {
+        var admin = _authService.CurrentUser;
+        if (admin is null || !await _authService.IsAuthorizedAsync(requireAdmin: true))
+            throw new UnauthorizedAccessException("Administrator access is required.");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var order = await db.Orders.AsNoTracking()
+            .SingleOrDefaultAsync(o => o.Id == orderId);
+
+        if (order is null)
+            throw new InvalidOperationException("The order was not found.");
+
+        var nextStatus = NextStatus(order.Status);
+        if (nextStatus is null || newStatus != nextStatus)
+            throw new InvalidOperationException("This status change is not allowed.");
+
+        if (!await _authService.IsAuthorizedAsync(requireAdmin: true) ||
+            !ReferenceEquals(_authService.CurrentUser, admin))
+            throw new UnauthorizedAccessException("Administrator access is required.");
+
+        // Update only the status. The original purchase details must stay unchanged.
+        // Checking the old status also prevents overwriting another admin's update.
+        var updated = await db.Orders
+            .Where(o => o.Id == orderId && o.Status == order.Status)
+            .ExecuteUpdateAsync(update => update.SetProperty(o => o.Status, newStatus));
+
+        if (updated != 1)
+            throw new InvalidOperationException("The order has changed. Please refresh and try again.");
+    }
+
     // Validate customer information and order items
     public IReadOnlyList<string> Validate(CreateOrderRequest? request)
     {

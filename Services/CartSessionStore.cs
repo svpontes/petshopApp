@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using Microsoft.EntityFrameworkCore;
 using PetShopApp.Data;
+using PetShopApp.Models;
 
 namespace PetShopApp.Services;
 
@@ -106,6 +107,37 @@ public sealed class CartSessionStore(
             }
 
             await WriteAsync();
+        }
+        finally
+        {
+            operationLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Removes only purchased quantities after the order commits and persists the remaining bag.
+    /// Account changes leave the new session untouched; storage errors propagate to a separate UI warning log.
+    /// </summary>
+    public async Task<bool> CompletePurchaseAsync(User customer, IReadOnlyCollection<CheckoutQuoteLine> purchasedItems)
+    {
+        ArgumentNullException.ThrowIfNull(customer);
+        ArgumentNullException.ThrowIfNull(purchasedItems);
+        if (purchasedItems.Any(item => item is null || item.ProductId <= 0 || item.Quantity <= 0))
+            throw new ArgumentException("Purchased selections must contain valid products and positive quantities.", nameof(purchasedItems));
+
+        await operationLock.WaitAsync();
+        try
+        {
+            // Compare the session object as well as the stored owner, including sign-out/sign-in to the same account.
+            if (!initialized || ownerId != customer.Id || !ReferenceEquals(authService.CurrentUser, customer))
+                return false;
+
+            foreach (var item in purchasedItems)
+                cart.UpdateQuantity(item.ProductId, item.Size, -item.Quantity);
+
+            // Queued saves use this same lock and cannot write an earlier purchased selection afterwards.
+            await WriteAsync();
+            return ReferenceEquals(authService.CurrentUser, customer);
         }
         finally
         {
