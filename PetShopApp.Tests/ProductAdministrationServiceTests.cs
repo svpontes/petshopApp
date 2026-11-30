@@ -29,6 +29,7 @@ public sealed class ProductAdministrationServiceTests
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => setup.Service.AddVariantAsync(setup.ProductId, "11 lb", 30m));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => setup.Service.UpdateVariantStockAsync(1, 0, 5));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => setup.Service.UpdateVariantPriceAsync(1, 12m, 15.99m));
         await using var db = await setup.Factory.CreateDbContextAsync();
         Assert.Equal(2, await db.Products.CountAsync());
         Assert.Single(await db.ProductVariants.ToListAsync());
@@ -350,6 +351,107 @@ public sealed class ProductAdministrationServiceTests
         await Assert.ThrowsAsync<ArgumentException>(() => setup.Service.UpdateVariantStockAsync(variant.Id, 0, 20));
         await Assert.ThrowsAsync<ArgumentException>(() => setup.Service.UpdateVariantStockAsync(variant.Id, 8, -1));
         Assert.Equal(8, (await db.ProductVariants.AsNoTracking().SingleAsync()).StockQuantity);
+    }
+
+    /// <summary>A price edit changes only one variant and keeps inventory and past purchases intact.</summary>
+    [Fact]
+    public async Task UpdateVariantPriceAsync_ChangesOnlyTheSelectedPriceAndPreservesHistory()
+    {
+        await using var setup = await TestInventory.CreateAsync();
+        await using var db = await setup.Factory.CreateDbContextAsync();
+        var original = await db.ProductVariants.AsNoTracking().SingleAsync();
+        await setup.Service.AddVariantAsync(setup.ProductId, "11 lb", 30m, 4);
+        await setup.Service.UpdateVariantStockAsync(original.Id, 0, 8);
+
+        await setup.Service.UpdateVariantPriceAsync(original.Id, 12m, 15.99m);
+
+        var saved = await db.ProductVariants.AsNoTracking().SingleAsync(variant => variant.Id == original.Id);
+        Assert.Equal(15.99m, saved.Price);
+        Assert.Equal(8, saved.StockQuantity);
+        Assert.Equal(original.ProductId, saved.ProductId);
+        Assert.Equal(original.Label, saved.Label);
+        var other = await db.ProductVariants.AsNoTracking().SingleAsync(variant => variant.Label == "11 lb");
+        Assert.Equal(30m, other.Price);
+        Assert.Equal(4, other.StockQuantity);
+        Assert.Equal(12m, (await db.Products.AsNoTracking().SingleAsync(product => product.Id == setup.ProductId)).Price);
+        var order = await db.Orders.AsNoTracking().SingleAsync();
+        Assert.Equal(setup.OriginalSnapshot, order.SerializedItems);
+        Assert.Equal(21.60m, order.TotalAmount);
+
+        // Public catalog queries read the persisted variant price; the existing promotion still applies.
+        var catalogProduct = await new ProductService(setup.Factory).GetProductByIdAsync(setup.ProductId);
+        var catalogVariant = Assert.Single(catalogProduct!.Variants, variant => variant.Id == original.Id);
+        Assert.Equal(15.99m, catalogVariant.Price);
+        Assert.Equal(14.39m, StorePromotion.GetSaleUnitPrice(catalogVariant.Price));
+    }
+
+    /// <summary>Stock changes do not prevent price edits, and replenishment never restores an old price.</summary>
+    [Fact]
+    public async Task UpdateVariantPriceAsync_IsIndependentOfStockUpdates()
+    {
+        await using var setup = await TestInventory.CreateAsync();
+        await using var db = await setup.Factory.CreateDbContextAsync();
+        var original = await db.ProductVariants.AsNoTracking().SingleAsync();
+
+        // The price editor was opened before another operation changed this stock count.
+        await setup.Service.UpdateVariantStockAsync(original.Id, 0, 6);
+        await setup.Service.UpdateVariantPriceAsync(original.Id, original.Price, 14.95m);
+        Assert.Equal(6, (await db.ProductVariants.AsNoTracking().SingleAsync()).StockQuantity);
+        await setup.Service.UpdateVariantStockAsync(original.Id, 6, 3);
+
+        var saved = await db.ProductVariants.AsNoTracking().SingleAsync();
+        Assert.Equal(14.95m, saved.Price);
+        Assert.Equal(3, saved.StockQuantity);
+    }
+
+    /// <summary>SQLite decimal comparisons allow repeated edits while rejecting stale administrator forms.</summary>
+    [Fact]
+    public async Task UpdateVariantPriceAsync_RejectsStalePricesAndAcceptsTheLatestSavedPrice()
+    {
+        await using var setup = await TestInventory.CreateAsync();
+        await using var db = await setup.Factory.CreateDbContextAsync();
+        var original = await db.ProductVariants.AsNoTracking().SingleAsync();
+
+        await setup.Service.UpdateVariantPriceAsync(original.Id, 12m, 15.99m);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            setup.Service.UpdateVariantPriceAsync(original.Id, 12m, 40m));
+        Assert.Equal(15.99m, (await db.ProductVariants.AsNoTracking().SingleAsync()).Price);
+
+        await setup.Service.UpdateVariantPriceAsync(original.Id, 15.99m, 9.95m);
+        Assert.Equal(9.95m, (await db.ProductVariants.AsNoTracking().SingleAsync()).Price);
+    }
+
+    /// <summary>The saved unit price must remain positive, matching new-variant validation.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task UpdateVariantPriceAsync_RejectsNonPositivePrices(int invalidPrice)
+    {
+        await using var setup = await TestInventory.CreateAsync();
+        await using var db = await setup.Factory.CreateDbContextAsync();
+        var original = await db.ProductVariants.AsNoTracking().SingleAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            setup.Service.UpdateVariantPriceAsync(original.Id, original.Price, invalidPrice));
+
+        Assert.Equal(original.Price, (await db.ProductVariants.AsNoTracking().SingleAsync()).Price);
+        Assert.Equal(setup.OriginalSnapshot, (await db.Orders.AsNoTracking().SingleAsync()).SerializedItems);
+    }
+
+    /// <summary>Invalid or removed variant IDs never update another product option.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public async Task UpdateVariantPriceAsync_RejectsMissingOptions(int variantId)
+    {
+        await using var setup = await TestInventory.CreateAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            setup.Service.UpdateVariantPriceAsync(variantId, 12m, 15.99m));
+
+        await using var db = await setup.Factory.CreateDbContextAsync();
+        Assert.Equal(12m, (await db.ProductVariants.AsNoTracking().SingleAsync()).Price);
     }
 
     /// <summary>

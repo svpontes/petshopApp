@@ -199,19 +199,38 @@
                             @if (existingVariants.Count > 0)
                             {
                                 <h6 class="mt-3">Saved variants</h6>
+                                <p class="small text-muted mb-2">Use Update price and Update stock to save each variant's changes.</p>
                                 <ul class="list-group mt-2">
                                     @foreach (var variant in existingVariants)
                                     {
-                                        <li @key="variant.Id" class="list-group-item d-flex flex-wrap align-items-end gap-3">
-                                            <span>@variant.Label — @variant.Price.ToString("C")</span>
-                                            <div>
-                                                <label for="@($"saved-stock-{variant.Id}")" class="form-label small">Stock quantity</label>
-                                                <InputNumber id="@($"saved-stock-{variant.Id}")" min="0" step="1"
-                                                             class="form-control" style="max-width: 130px;"
-                                                             @bind-Value="variant.StockQuantity" />
+                                        @* Recreate numeric field validation when a refresh replaces the editor model. *@
+                                        <li @key="variant" class="list-group-item d-flex flex-wrap align-items-end gap-3">
+                                            @* Keep the saved price visible while the input holds an unsaved draft. *@
+                                            <span>@variant.Label — @(originalVariantPrices[variant.Id].ToString("C"))</span>
+                                            <div class="d-flex flex-wrap align-items-end gap-2">
+                                                <div>
+                                                    <label for="@($"saved-price-{variant.Id}")" class="form-label small">Unit price</label>
+                                                    <InputNumber id="@($"saved-price-{variant.Id}")" min="0.01" step="0.01"
+                                                                 aria-label="@($"Unit price for {variant.Label}")"
+                                                                 class="form-control rounded-0" style="max-width: 130px;"
+                                                                 @bind-Value="variant.Price" />
+                                                </div>
+                                                <button type="button" class="btn btn-outline-dark rounded-0"
+                                                        aria-label="@($"Update price for {variant.Label}")"
+                                                        @onclick="() => SaveVariantPriceAsync(variant)">Update price</button>
                                             </div>
-                                            <button type="button" class="btn btn-outline-dark rounded-0"
-                                                    @onclick="() => SaveVariantStockAsync(variant)">Update stock</button>
+                                            <div class="d-flex flex-wrap align-items-end gap-2">
+                                                <div>
+                                                    <label for="@($"saved-stock-{variant.Id}")" class="form-label small">Stock quantity</label>
+                                                    <InputNumber id="@($"saved-stock-{variant.Id}")" min="0" step="1"
+                                                                 aria-label="@($"Stock quantity for {variant.Label}")"
+                                                                 class="form-control rounded-0" style="max-width: 130px;"
+                                                                 @bind-Value="variant.StockQuantity" />
+                                                </div>
+                                                <button type="button" class="btn btn-outline-dark rounded-0"
+                                                        aria-label="@($"Update stock for {variant.Label}")"
+                                                        @onclick="() => SaveVariantStockAsync(variant)">Update stock</button>
+                                            </div>
                                         </li>
                                     }
                                 </ul>
@@ -337,6 +356,8 @@
     private readonly List<ProductVariantDraft> pendingVariants = new();
     private List<ProductVariant> existingVariants = new();
     private Dictionary<int, int> originalVariantStock = new();
+    // Keep persisted prices separate from draft inputs for stale-price detection.
+    private Dictionary<int, decimal> originalVariantPrices = new();
     private int originalProductStock;
     private string searchTerm = "";
     private string secondaryImagesText = "";
@@ -435,9 +456,7 @@
             products = inventory.Products;
             animalTypes = inventory.AnimalTypes;
             categories = inventory.Categories;
-            existingVariants = products.FirstOrDefault(product => product.Id == editingProduct.Id)
-                ?.Variants.OrderBy(variant => variant.Id).ToList() ?? new List<ProductVariant>();
-            originalVariantStock = existingVariants.ToDictionary(variant => variant.Id, variant => variant.StockQuantity);
+            InitializeVariantEditors(products.FirstOrDefault(product => product.Id == editingProduct.Id)?.Variants ?? []);
             // Refresh category usage counts after a product is created, moved or deleted.
             if (categoryManager is not null) await categoryManager.RefreshAsync();
         }
@@ -471,6 +490,25 @@
     }
 
     /// <summary>
+    /// Copies saved variants so cancelling an unsaved edit cannot change the inventory cache.
+    /// Original values are retained separately for the service's compare-and-update checks.
+    /// </summary>
+    private void InitializeVariantEditors(IEnumerable<ProductVariant> savedVariants)
+    {
+        existingVariants = savedVariants.OrderBy(variant => variant.Id)
+            .Select(variant => new ProductVariant
+            {
+                Id = variant.Id,
+                ProductId = variant.ProductId,
+                Label = variant.Label,
+                Price = variant.Price,
+                StockQuantity = variant.StockQuantity
+            }).ToList();
+        originalVariantStock = existingVariants.ToDictionary(variant => variant.Id, variant => variant.StockQuantity);
+        originalVariantPrices = existingVariants.ToDictionary(variant => variant.Id, variant => variant.Price);
+    }
+
+    /// <summary>
     /// Copies editable fields without sharing tracked entities with the edit form.
     /// </summary>
     private void EditProduct(Product product)
@@ -494,10 +532,9 @@
             AvailableOptionsRaw = product.AvailableOptionsRaw
         };
         originalProductStock = product.StockQuantity;
-        originalVariantStock = product.Variants.ToDictionary(variant => variant.Id, variant => variant.StockQuantity);
+        InitializeVariantEditors(product.Variants);
         secondaryImagesText = product.SecondaryImageUrlsRaw;
         pendingVariants.Clear();
-        existingVariants = product.Variants.OrderBy(variant => variant.Id).ToList();
         newVariant = new VariantInput();
         productError = "";
         variantMessage = "";
@@ -701,11 +738,61 @@
     }
 
     /// <summary>
+    /// Saves a regular unit price independently, preserving unsaved stock and product fields.
+    /// Invalid numeric text is rejected before the previously parsed value can be submitted.
+    /// </summary>
+    private async Task SaveVariantPriceAsync(ProductVariant variant)
+    {
+        if (isBusy || isLoading || isManagingCategories)
+            return;
+
+        DismissFeedback();
+        var field = new FieldIdentifier(variant, nameof(ProductVariant.Price));
+        if (productEditForm?.EditContext?.GetValidationMessages(field).Any() == true)
+        {
+            productError = "Enter a valid unit price greater than zero.";
+            return;
+        }
+
+        // Capture the submitted value before yielding to another UI event.
+        var price = variant.Price;
+        isBusy = true;
+        try
+        {
+            await ProductAdministration.UpdateVariantPriceAsync(
+                variant.Id, originalVariantPrices[variant.Id], price);
+            originalVariantPrices[variant.Id] = price;
+            // Reflect only the committed field when this product is reopened from the inventory.
+            var savedVariant = products.SelectMany(product => product.Variants)
+                .FirstOrDefault(item => item.Id == variant.Id);
+            if (savedVariant is not null) savedVariant.Price = price;
+            variantMessage = "Variant price updated successfully.";
+        }
+        catch (ArgumentException exception)
+        {
+            productError = exception.Message;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            NavManager.NavigateTo("/");
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Variant price update failed.");
+            productError = "We couldn't update the price. Please try again.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    /// <summary>
     /// Saves a variant count separately and rejects stale inventory instead of undoing a sale.
     /// </summary>
     private async Task SaveVariantStockAsync(ProductVariant variant)
     {
-        if (isBusy || isLoading)
+        if (isBusy || isLoading || isManagingCategories)
             return;
         DismissFeedback();
         var field = new FieldIdentifier(variant, nameof(ProductVariant.StockQuantity));
@@ -714,13 +801,18 @@
             productError = "Enter a whole stock quantity of zero or more.";
             return;
         }
+        var quantity = variant.StockQuantity;
         isBusy = true;
         try
         {
             await ProductAdministration.UpdateVariantStockAsync(
-                variant.Id, originalVariantStock[variant.Id], variant.StockQuantity);
+                variant.Id, originalVariantStock[variant.Id], quantity);
+            // Avoid reloading all rows and discarding an unsaved price or another variant draft.
+            originalVariantStock[variant.Id] = quantity;
+            var savedVariant = products.SelectMany(product => product.Variants)
+                .FirstOrDefault(item => item.Id == variant.Id);
+            if (savedVariant is not null) savedVariant.StockQuantity = quantity;
             variantMessage = "Stock updated successfully.";
-            await RefreshInventoryAsync();
         }
         catch (ArgumentException exception)
         {
@@ -793,6 +885,7 @@
         pendingVariants.Clear();
         existingVariants.Clear();
         originalVariantStock.Clear();
+        originalVariantPrices.Clear();
         originalProductStock = 0;
         productError = "";
         variantMessage = "";

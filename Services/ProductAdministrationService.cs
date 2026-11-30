@@ -225,6 +225,28 @@ public sealed class ProductAdministrationService(
     }
 
     /// <summary>
+    /// Updates only the selected variant's regular unit price for a current administrator.
+    /// Comparing the saved price prevents a stale form from overwriting another price change.
+    /// Stock, product fields and historical order snapshots are never included in this update.
+    /// </summary>
+    public async Task UpdateVariantPriceAsync(int variantId, decimal expectedPrice, decimal newPrice)
+    {
+        var administrator = await RequireAdministratorAsync();
+        if (variantId <= 0)
+            throw new ArgumentException("Select a saved product option.");
+        if (newPrice <= 0)
+            throw new ArgumentException("Enter a unit price greater than zero.");
+
+        await using var db = await dbFactory.CreateDbContextAsync();
+        await RecheckAdministratorAsync(administrator);
+        var affected = await db.ProductVariants
+            .Where(variant => variant.Id == variantId && variant.Price == expectedPrice)
+            .ExecuteUpdateAsync(update => update.SetProperty(variant => variant.Price, newPrice));
+        if (affected != 1)
+            throw new ArgumentException("Price changed or this option was removed. Refresh the inventory and reopen the product.");
+    }
+
+    /// <summary>
     /// Replaces one variant's count only if the administrator still sees its current stock.
     /// This compare-and-update rejects stale forms and sales made during editing.
     /// </summary>
