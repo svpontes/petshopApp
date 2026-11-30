@@ -1,0 +1,26 @@
+@using PetShopApp.Models
+
+@* Keep the navigation trail semantic and identify the active page for assistive technology. *@
+@if (Items.Count > 0)
+{
+    <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb small text-uppercase">
+            @foreach (var item in Items)
+            {
+                if (item.IsActive)
+                {
+                    <li class="breadcrumb-item active" aria-current="page">@item.Text</li>
+                }
+                else
+                {
+                    <li class="breadcrumb-item"><a href="@item.Url">@item.Text</a></li>
+                }
+            }
+        </ol>
+    </nav>
+}
+
+@code {
+    // Breadcrumb values belong to the page and are never persisted as database entities.
+    [Parameter] public IReadOnlyList<BreadcrumbItem> Items { get; set; } = Array.Empty<BreadcrumbItem>();
+}

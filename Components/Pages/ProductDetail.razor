@@ -8,7 +8,7 @@
 @inject PetShopApp.Services.ProductService ProductService
 @inject ILogger<ProductDetail> Logger
 @inject PetShopApp.Services.AuthService AuthService
-@inject PetShopApp.Data.ApplicationDbContext DbContext
+@inject IDbContextFactory<PetShopApp.Data.ApplicationDbContext> DbFactory
 
 @* --- PRODUCT DETAIL PAGE ---
    Purpose: Displays comprehensive information for a specific product, including 
@@ -17,11 +17,27 @@
 
 <PageTitle>@(product?.Name ?? "Product Details") | Pet Love Care</PageTitle>
 
-@if (product == null)
+@if (isLoading)
 {
-    @* Loading state while the database query completes *@
-    <div class="text-center mt-5">
-        <p class="lead">Loading...</p>
+    <div class="container text-center my-5 py-5" role="status" aria-live="polite">
+        <p class="lead">Loading product...</p>
+    </div>
+}
+else if (loadFailed)
+{
+    <div class="container text-center my-5 py-5">
+        <h1 class="h3 fw-bold">Product could not be loaded</h1>
+        <p role="alert">We couldn't load this product. Please try again.</p>
+        <button type="button" class="btn btn-dark rounded-0 me-2" @onclick="LoadProductAsync">TRY AGAIN</button>
+        <a href="/catalog" class="btn btn-outline-dark rounded-0">BACK TO CATALOG</a>
+    </div>
+}
+else if (product is null)
+{
+    <div class="container text-center my-5 py-5">
+        <h1 class="h3 fw-bold">Product not found</h1>
+        <p>This product is no longer available or the address is incorrect.</p>
+        <a href="/catalog" class="btn btn-dark rounded-0">BACK TO CATALOG</a>
     </div>
 }
 else
@@ -39,18 +55,23 @@ else
                          alt="@product.Name"
                          class="img-fluid"
                          style="max-height: 500px; object-fit: contain; transition: opacity 0.3s;"
-                         onerror="this.onerror=null;this.src='/images/placeholder.png';" />
+                         onerror="this.onerror=null;this.src='/images/product-placeholder.svg';" />
                 </div>
 
                 @* Thumbnail Gallery Logic *@
                 <div class="row g-2">
                     @* Primary Image Thumbnail *@
                     <div class="col-3">
+                        <button type="button" class="btn border-0 p-0 w-100"
+                                aria-label="@($"Show main image of {product.Name}")"
+                                aria-pressed="@((currentMainImageUrl == GetImageUrl(product.ImageUrl)).ToString().ToLowerInvariant())"
+                                @onclick="() => ChangeMainImage(GetImageUrl(product.ImageUrl))">
                         <img src="@GetImageUrl(product.ImageUrl)"
-                             alt="Main view"
+                             alt="@($"Main view of {product.Name}")"
                              class="img-thumbnail @(currentMainImageUrl == GetImageUrl(product.ImageUrl) ? "border-dark border-2" : "border-0")"
                              style="cursor: pointer; background-color: #f8f9fa; aspect-ratio: 1/1; object-fit: contain;"
-                             @onclick="() => ChangeMainImage(GetImageUrl(product.ImageUrl))" />
+                             onerror="this.onerror=null;this.src='/images/product-placeholder.svg';" />
+                        </button>
                     </div>
 
                     @* Secondary Images Loop *@
@@ -60,11 +81,16 @@ else
                         {
                             var safeImageUrl = GetImageUrl(imageUrl);
                             <div class="col-3">
+                                <button type="button" class="btn border-0 p-0 w-100"
+                                        aria-label="@($"Show additional image of {product.Name}")"
+                                        aria-pressed="@((currentMainImageUrl == safeImageUrl).ToString().ToLowerInvariant())"
+                                        @onclick="() => ChangeMainImage(safeImageUrl)">
                                 <img src="@safeImageUrl"
-                                     alt="Additional view"
+                                     alt="@($"Additional view of {product.Name}")"
                                      class="img-thumbnail @(currentMainImageUrl == safeImageUrl ? "border-dark border-2" : "border-0")"
                                      style="cursor: pointer; background-color: #f8f9fa; aspect-ratio: 1/1; object-fit: contain;"
-                                     @onclick="() => ChangeMainImage(safeImageUrl)" />
+                                     onerror="this.onerror=null;this.src='/images/product-placeholder.svg';" />
+                                </button>
                             </div>
                         }
                     }
@@ -73,7 +99,11 @@ else
 
             @* --- RIGHT COLUMN: PRODUCT PURCHASING --- *@
             <div class="col-md-6 ps-md-5 text-dark">
-                <h2 class="display-5 fw-bold mb-2 text-uppercase">@product.Name</h2>
+                <h1 class="display-5 fw-bold mb-2 text-uppercase">@product.Name</h1>
+                @if (!string.IsNullOrWhiteSpace(product.ProductCategory?.Name ?? product.Category))
+                {
+                    <p class="small text-secondary">Category: @(product.ProductCategory?.Name ?? product.Category)</p>
+                }
 
                 @* Interactive Star Rating Display *@
                 <div class="mb-3">
@@ -134,9 +164,10 @@ else
                 <div class="mb-4">
                     <h5 class="fw-bold mb-3 text-uppercase">Quantity:</h5>
                     <div class="input-group" style="width: 140px;">
-                        <button class="btn btn-outline-dark fw-bold" @onclick="DecreaseQuantity">-</button>
-                        <input type="text" class="form-control text-center fw-bold border-dark bg-white" value="@quantity" readonly />
-                        <button class="btn btn-outline-dark fw-bold" disabled="@(quantity >= RemainingStock || isAdding)" @onclick="IncreaseQuantity">+</button>
+                        <button type="button" class="btn btn-outline-dark fw-bold" aria-label="Decrease quantity"
+                                disabled="@(quantity <= 1 || isAdding)" @onclick="DecreaseQuantity">-</button>
+                        <input type="text" aria-label="Quantity" class="form-control text-center fw-bold border-dark bg-white" value="@quantity" readonly />
+                        <button type="button" aria-label="Increase quantity" class="btn btn-outline-dark fw-bold" disabled="@(quantity >= RemainingStock || isAdding)" @onclick="IncreaseQuantity">+</button>
                     </div>
                 </div>
 
@@ -173,7 +204,8 @@ else
                         <h6 class="fw-bold text-uppercase mb-3">Leave a review</h6>
                         <StarRating Rating="userRating" IsReadOnly="false" OnRatingChanged="((r) => userRating = (int)r)" Size="1.5" />
                         <textarea class="form-control mt-3 rounded-0 border-dark" @bind="userComment" rows="3" placeholder="Share your thoughts..."></textarea>
-                        <button class="btn btn-dark rounded-0 mt-3 fw-bold px-4 text-uppercase" @onclick="SaveReview">Submit Review</button>
+                        <button type="button" class="btn btn-dark rounded-0 mt-3 fw-bold px-4 text-uppercase"
+                                disabled="@isSavingReview" @onclick="SaveReview">@(isSavingReview ? "SAVING..." : "Submit Review")</button>
                     </div>
                 </div>
             }
@@ -184,6 +216,10 @@ else
                 </div>
             }
 
+            @if (!string.IsNullOrEmpty(reviewError))
+            {
+                <p class="text-danger" role="alert">@reviewError</p>
+            }
             @* Review List Display *@
             <div class="row mt-4">
                 @if (productReviews != null && productReviews.Any())
@@ -218,6 +254,12 @@ else
 
     // State management variables
     private Product? product;
+    private bool isLoading = true;
+    private bool loadFailed;
+    private bool disposed;
+    private int loadVersion;
+    private bool isSavingReview;
+    private string reviewError = "";
     private string? optionLabel;
     private string selectedSize = string.Empty;
     private ProductVariant? SelectedVariant =>
@@ -236,84 +278,137 @@ else
     private string userComment = "";
     private double averageRating = 0;
 
-    /// <summary>
-    /// Lifecycle method: Loads product data, handles image defaults, and initializes reviews.
-    /// </summary>
-    protected override async Task OnInitializedAsync()
-    {
-        product = await ProductService.GetProductByIdAsync(Id);
+    /// <summary>Subscribes once while parameter changes reload the requested product independently.</summary>
+    protected override void OnInitialized() => CartService.OnChange += HandleCartChanged;
 
-        if (product != null)
+    /// <summary>Reloads data when enhanced navigation reuses this page for another product ID.</summary>
+    protected override Task OnParametersSetAsync() => LoadProductAsync();
+
+    /// <summary>Separates loading, missing records and service failures without retaining an earlier product.</summary>
+    private async Task LoadProductAsync()
+    {
+        var version = ++loadVersion;
+        var requestedId = Id;
+        isLoading = true;
+        loadFailed = false;
+        product = null;
+        selectedSize = "";
+        currentMainImageUrl = "";
+        stockError = "";
+        reviewError = "";
+        productReviews = new();
+        averageRating = 0;
+        userComment = "";
+        userRating = 3;
+        quantity = 1;
+        isAdding = false;
+        isSavingReview = false;
+        showSizeWarning = false;
+        showSuccessMessage = false;
+        try
         {
-            // Set defaults if data is missing
-            optionLabel = product.Category?.Trim().ToUpperInvariant() switch
+            var loaded = await ProductService.GetProductByIdAsync(requestedId);
+            if (disposed || version != loadVersion) return;
+            product = loaded;
+            if (product is null) return;
+            optionLabel = (product.ProductCategory?.Name ?? product.Category).Trim().ToUpperInvariant() switch
             {
                 "CLOTHING" => "Size",
                 "FOOD" => "Bag Weight",
                 _ => null
             };
-
             currentMainImageUrl = GetImageUrl(product.ImageUrl);
-
-            // Breadcrumb navigation setup
-            breadcrumbItems = new List<BreadcrumbItem>
+            breadcrumbItems = new()
             {
-                new BreadcrumbItem { Text = "HOME", Url = "/" },
-                new BreadcrumbItem { Text = "CATALOG", Url = "/catalog" },
-                new BreadcrumbItem { Text = product.Name.ToUpper(), IsActive = true }
+                new() { Text = "HOME", Url = "/" },
+                new() { Text = "CATALOG", Url = "/catalog" },
+                new() { Text = product.Name.ToUpperInvariant(), IsActive = true }
             };
-
-            await LoadReviews();
+            await LoadReviews(requestedId, version);
         }
-
-        // Event subscription to handle real-time UI updates if the cart changes
-        CartService.OnChange += HandleCartChanged;
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load product {ProductId}.", requestedId);
+            if (!disposed && version == loadVersion)
+            {
+                product = null;
+                loadFailed = true;
+            }
+        }
+        finally
+        {
+            if (!disposed && version == loadVersion) isLoading = false;
+        }
     }
 
-    /// <summary>
-    /// Fetches all reviews for this product and calculates the aggregate score.
-    /// </summary>
-    private async Task LoadReviews()
+    /// <summary>Loads reviews in a short-lived context and rejects results belonging to an earlier URL.</summary>
+    private async Task LoadReviews(int requestedId, int version)
     {
         try
         {
-            productReviews = await DbContext.ProductReviews
-                .Where(r => r.ProductId == Id)
-                .OrderByDescending(r => r.CreatedAt)
-                .ToListAsync();
-
-            averageRating = productReviews.Any() ? productReviews.Average(r => r.Rating) : 0;
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var loaded = await db.ProductReviews.AsNoTracking()
+                .Where(review => review.ProductId == requestedId)
+                .OrderByDescending(review => review.CreatedAt).ToListAsync();
+            if (disposed || version != loadVersion) return;
+            productReviews = loaded;
+            averageRating = loaded.Any() ? loaded.Average(review => review.Rating) : 0;
         }
-        catch { productReviews = new(); averageRating = 0; }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Could not load reviews for product {ProductId}.", requestedId);
+            if (!disposed && version == loadVersion)
+                reviewError = "Reviews could not be loaded. Please try again later.";
+        }
     }
 
-    /// <summary>
-    /// Creates and saves a new customer review to the database.
-    /// </summary>
+    /// <summary>Preserves the existing review feature using a fresh context and current account authorization.</summary>
     private async Task SaveReview()
     {
-        if (AuthService?.CurrentUser == null || string.IsNullOrWhiteSpace(userComment)) return;
-
-        var newReview = new ProductReview
+        if (isSavingReview || product is null || string.IsNullOrWhiteSpace(userComment) ||
+            AuthService.CurrentUser is not { } customer) return;
+        var requestedId = product.Id;
+        var version = loadVersion;
+        var comment = userComment;
+        var rating = userRating;
+        isSavingReview = true;
+        reviewError = "";
+        try
         {
-            ProductId = Id,
-            UserEmail = AuthService.CurrentUser.Email,
-            UserName = AuthService.CurrentUser.Name,
-            Rating = userRating,
-            Comment = userComment,
-            CreatedAt = DateTime.Now
-        };
-
-        DbContext.ProductReviews.Add(newReview);
-        await DbContext.SaveChangesAsync();
-
-        userComment = "";
-        userRating = 5;
-        await LoadReviews(); // Refresh review list
+            if (!await AuthService.IsAuthorizedAsync() || !ReferenceEquals(AuthService.CurrentUser, customer))
+            {
+                if (version == loadVersion) reviewError = "Please sign in again before submitting a review.";
+                return;
+            }
+            await using var db = await DbFactory.CreateDbContextAsync();
+            db.ProductReviews.Add(new ProductReview
+            {
+                ProductId = requestedId, UserEmail = customer.Email, UserName = customer.Name,
+                Rating = rating, Comment = comment, CreatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+            if (disposed || version != loadVersion) return;
+            userComment = "";
+            userRating = 5;
+            await LoadReviews(requestedId, version);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not save a review for product {ProductId}.", requestedId);
+            if (!disposed && version == loadVersion)
+                reviewError = "Your review could not be saved. Please try again.";
+        }
+        finally
+        {
+            if (!disposed && version == loadVersion) isSavingReview = false;
+        }
     }
 
     // Logic for UI interactions
-    private async void HandleCartChanged() => await InvokeAsync(StateHasChanged);
+    private void HandleCartChanged()
+    {
+        if (!disposed) _ = InvokeAsync(StateHasChanged);
+    }
     private void ChangeMainImage(string url) => currentMainImageUrl = GetImageUrl(url);
     private void SelectSize(string size) { selectedSize = size; quantity = 1; showSizeWarning = false; stockError = ""; }
     private void IncreaseQuantity() { if (quantity < RemainingStock) quantity++; }
@@ -326,12 +421,16 @@ else
     private async Task AddToCart()
     {
         if (isAdding || product is null) return;
+        var requestedId = product.Id;
+        var version = loadVersion;
         isAdding = true;
         stockError = "";
         try
         {
             // Do not trust the product snapshot originally loaded by this page.
-            product = await ProductService.GetProductByIdAsync(product.Id);
+            var current = await ProductService.GetProductByIdAsync(requestedId);
+            if (disposed || version != loadVersion) return;
+            product = current;
             if (product is null) return;
             var variant = SelectedVariant;
             var requiresSize = product.Variants.Count == 0 && product.AvailableSizes.Count > 0;
@@ -348,14 +447,18 @@ else
             }
             showSuccessMessage = true;
             await Task.Delay(1000);
-            showSuccessMessage = false;
+            if (!disposed && version == loadVersion) showSuccessMessage = false;
         }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Product detail inventory check failed.");
-            stockError = "We couldn't check availability. Please try again.";
+            if (!disposed && version == loadVersion)
+                stockError = "We couldn't check availability. Please try again.";
         }
-        finally { isAdding = false; }
+        finally
+        {
+            if (!disposed && version == loadVersion) isAdding = false;
+        }
     }
 
     private static decimal GetWeightInPounds(string label)
@@ -374,12 +477,13 @@ else
 
     return decimal.MaxValue;
     }
-    private static string GetImageUrl(string? url) => string.IsNullOrWhiteSpace(url) ? "/images/placeholder.png" : url.Trim();
+    private static string GetImageUrl(string? url) => string.IsNullOrWhiteSpace(url) ? "/images/product-placeholder.svg" : url.Trim();
 
-    /// <summary>
-    /// Garbage collection: unsubscribes from the event to prevent memory leaks.
-    /// </summary>
-    public void Dispose() => CartService.OnChange -= HandleCartChanged;
-    }   
-    
+    /// <summary>Detaches events and invalidates asynchronous results when navigation removes the page.</summary>
+    public void Dispose()
+    {
+        disposed = true;
+        loadVersion++;
+        CartService.OnChange -= HandleCartChanged;
+    }
 }
