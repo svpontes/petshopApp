@@ -2,18 +2,19 @@
 @using System.ComponentModel.DataAnnotations
 @using PetShopApp.Services
 @using PetShopApp.Models
-@using System.Text.Json
-@using Microsoft.EntityFrameworkCore
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 
 @inject CartService CartService
 @inject NavigationManager NavManager
 @inject AuthService AuthService
 @inject OrderService OrderService
+@inject CartSessionStore CartStore
+@inject ILogger<Checkout> Logger
+@implements IDisposable
 
 @* --- CHECKOUT COMPONENT ---
     Purpose: Orchestrates the final purchase flow. It collects user billing/shipping info,
-    performs strict data validation, and persists the final transaction to the SQLite database.
+    reviews authoritative server prices and submits the order through the authorized service.
 *@
 
 <PageTitle>Checkout | Pet Love Care</PageTitle>
@@ -30,14 +31,14 @@
     @if (CartService.CartItems.Any())
     {
         <div class="row g-4">
-            @* --- LEFT COLUMN: BILLING & PAYMENT FORM --- *@
+            @* --- LEFT COLUMN: DELIVERY DETAILS --- *@
             <div class="col-lg-7">
                 <div class="bg-dark text-white p-3 mb-4">
                     <h3 class="h4 mb-0 text-uppercase fw-bold text-center" style="letter-spacing: 2px;">Checkout</h3>
                 </div>
 
                 <div class="p-2">
-                    <h5 class="fw-bold mb-4">Billing Details</h5>
+                    <h5 class="fw-bold mb-4">Delivery Details</h5>
 
                     @* EditForm: Manages the checkout form state and triggers HandleCheckout only if validation passes *@
                     @if (!string.IsNullOrEmpty(errorMessage))
@@ -48,64 +49,71 @@
                         </div>
                     }
 
+                    @if (!string.IsNullOrEmpty(priceNotice))
+                    {
+                        <div class="alert alert-warning" role="alert">@priceNotice</div>
+                    }
+
                     <EditForm Model="@checkoutModel" OnValidSubmit="HandleCheckout">
                         <DataAnnotationsValidator />
+                        <fieldset disabled="@(isProcessing || isLoadingQuote)" class="border-0 p-0 m-0" style="min-width: 0;">
                         
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label class="form-label fw-bold">First Name</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.FirstName" />
+                                <label for="checkout-firstname" class="form-label fw-bold">First Name</label>
+                                <InputText id="checkout-firstname" class="form-control rounded-0" @bind-Value="checkoutModel.FirstName" />
                                 <ValidationMessage For="@(() => checkoutModel.FirstName)" />
                             </div>
 
                             <div class="col-md-6 mb-3">
-                                <label class="form-label fw-bold">Last Name</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.LastName" />
+                                <label for="checkout-lastname" class="form-label fw-bold">Last Name</label>
+                                <InputText id="checkout-lastname" class="form-control rounded-0" @bind-Value="checkoutModel.LastName" />
                                 <ValidationMessage For="@(() => checkoutModel.LastName)" />
                             </div>
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Email</label>
-                            <InputText class="form-control rounded-0" @bind-Value="checkoutModel.Email" />
+                            <label for="checkout-email" class="form-label fw-bold">Email</label>
+                            <InputText id="checkout-email" class="form-control rounded-0" @bind-Value="checkoutModel.Email" />
                             <ValidationMessage For="@(() => checkoutModel.Email)" />
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Phone</label>
-                            <InputText class="form-control rounded-0" @bind-Value="checkoutModel.Phone" />
+                            <label for="checkout-phone" class="form-label fw-bold">Phone</label>
+                            <InputText id="checkout-phone" class="form-control rounded-0" @bind-Value="checkoutModel.Phone" />
                             <ValidationMessage For="@(() => checkoutModel.Phone)" />
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Address</label>
-                            <InputText class="form-control rounded-0" @bind-Value="checkoutModel.Address" />
+                            <label for="checkout-address" class="form-label fw-bold">Address</label>
+                            <InputText id="checkout-address" class="form-control rounded-0" @bind-Value="checkoutModel.Address" />
                             <ValidationMessage For="@(() => checkoutModel.Address)" />
                         </div>
 
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label class="form-label fw-bold">City</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.City" />
+                                <label for="checkout-city" class="form-label fw-bold">City</label>
+                                <InputText id="checkout-city" class="form-control rounded-0" @bind-Value="checkoutModel.City" />
                                 <ValidationMessage For="@(() => checkoutModel.City)" />
                             </div>
 
                             <div class="col-md-3 mb-3">
-                                <label class="form-label fw-bold">Postal Code</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.PostalCode" />
+                                <label for="checkout-postalcode" class="form-label fw-bold">Postal Code</label>
+                                <InputText id="checkout-postalcode" class="form-control rounded-0" @bind-Value="checkoutModel.PostalCode" />
                                 <ValidationMessage For="@(() => checkoutModel.PostalCode)" />
                             </div>
 
                             <div class="col-md-3 mb-3">
-                                <label class="form-label fw-bold">Country</label>
-                                <InputText class="form-control rounded-0" @bind-Value="checkoutModel.Country" />
+                                <label for="checkout-country" class="form-label fw-bold">Country</label>
+                                <InputText id="checkout-country" class="form-control rounded-0" @bind-Value="checkoutModel.Country" />
                                 <ValidationMessage For="@(() => checkoutModel.Country)" />
                             </div>
                         </div>
 
-                        <button type="submit" class="btn btn-dark w-100 py-3 fw-bold text-uppercase rounded-0 mt-3" disabled="@isProcessing">
+                        <button type="submit" class="btn btn-dark w-100 py-3 fw-bold text-uppercase rounded-0 mt-3" disabled="@(isProcessing || isLoadingQuote || quote is null)">
                             @(isProcessing ? "PROCESSING..." : "Place Order")
                         </button>
+                        </fieldset>
                     </EditForm>
                 </div>
             </div>
@@ -119,23 +127,40 @@
                 <div class="card p-4 bg-white border border-secondary-subtle rounded-0 shadow-sm sticky-top" style="top: 100px; z-index: 1000;">
                     <h4 class="fw-bold mb-4">Order Summary</h4>
 
-                    @foreach (var item in CartService.CartItems)
+                    @if (isLoadingQuote)
+                    {
+                        <p role="status">Checking current prices and availability...</p>
+                    }
+                    else if (quote is null)
+                    {
+                        <p role="status">A current order summary is required before placing your order.</p>
+                        <button type="button" class="btn btn-outline-dark rounded-0 mb-3"
+                                disabled="@isProcessing" @onclick="RefreshQuoteAsync">RETRY SUMMARY</button>
+                    }
+
+                    @foreach (var item in SummaryItems)
                     {
                         <div class="d-flex align-items-center mb-3 border-bottom pb-3">
                             <div class="me-3" style="width: 60px; height: 60px; background-color: #fff;">
-                                <img src="@item.Product.ImageUrl" alt="@item.Product.Name" 
+                                <img src="@GetImageUrl(item.ImageUrl)" alt="@item.ProductName"
+                                     onerror="this.onerror=null;this.src='/images/placeholder.png';"
                                     class="img-fluid" style="object-fit: cover; width: 100%; height: 100%;" />
                             </div>
 
                             <div class="flex-grow-1">
                                 <h6 class="fw-bold mb-0">
-                                    <a href="/product/@item.Product.Id" target="_blank" class="text-black text-decoration-none text-uppercase" style="font-size: 0.9rem;">
-                                        @item.Product.Name <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 0.7rem;"></i>
+                                    <a href="/product/@item.ProductId" target="_blank" class="text-black text-decoration-none text-uppercase" style="font-size: 0.9rem;">
+                                        @item.ProductName <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 0.7rem;"></i>
                                     </a>
                                 </h6>
                                 <small class="text-secondary text-uppercase" style="font-size: 0.7rem;">
-                                    SIZE: @item.Size | QTY: @item.Quantity
+                                    @if (!string.IsNullOrWhiteSpace(item.Size))
+                                    {
+                                        <span>OPTION: @item.Size | </span>
+                                    }
+                                    QTY: @item.Quantity
                                 </small>
+                                <div class="small text-secondary">Unit price: @item.UnitPrice.ToString("C")</div>
                             </div>
 
                             <div class="text-end">
@@ -148,7 +173,7 @@
 
                     <div class="d-flex justify-content-between mb-2 small text-uppercase">
                         <span>Subtotal</span>
-                        <span>@CartService.TotalPrice.ToString("C")</span>
+                        <span>@SummaryTotal</span>
                     </div>
 
                     <div class="d-flex justify-content-between mb-2 small text-uppercase">
@@ -160,7 +185,7 @@
 
                     <div class="d-flex justify-content-between">
                         <span class="h5 fw-bold text-uppercase">Total</span>
-                        <span class="h5 fw-bold">@CartService.TotalPrice.ToString("C")</span>
+                        <span class="h5 fw-bold">@SummaryTotal</span>
                     </div>
                 </div>
             </div>
@@ -177,109 +202,194 @@
 </div>
 
 @code {
-    private CheckoutModel checkoutModel = new();
-    private string errorMessage = string.Empty;
-    private bool isProcessing = false;
+    private readonly CheckoutModel checkoutModel = new();
+    private CheckoutQuote? quote;
+    private string errorMessage = "";
+    private string priceNotice = "";
+    private bool isProcessing;
+    private bool isLoadingQuote;
+    private bool disposed;
+    private int quoteVersion;
+    private IReadOnlyList<CheckoutQuoteLine> SummaryItems => quote?.Items ?? Array.Empty<CheckoutQuoteLine>();
+    private string SummaryTotal => quote?.Total.ToString("C") ?? "—";
 
-            /// <summary>
-        /// Requires authentication before loading the checkout form.
-        /// </summary>
-    protected override void OnInitialized()
+    /// <summary>Requires a valid account and loads current prices after the session restores the cart.</summary>
+    protected override async Task OnInitializedAsync()
     {
-            // Redirect visitors before displaying checkout details.
-            if (AuthService.CurrentUser is not { } customer)
-            {
-                NavManager.NavigateTo("/login");
-                return;
-            }
-
-            // Prefill contact and shipping details from the authenticated account.
-            var names = customer.Name.Split(
-                ' ', StringSplitOptions.RemoveEmptyEntries);
-
-            checkoutModel.FirstName = names.FirstOrDefault() ?? "";
-            checkoutModel.LastName = string.Join(" ", names.Skip(1));
-            checkoutModel.Email = customer.Email;
-            checkoutModel.Phone = customer.Phone ?? "";
-            checkoutModel.Address = customer.Address ?? "";
-            checkoutModel.City = customer.City ?? "";
-            checkoutModel.PostalCode = customer.ZipCode ?? "";
-            checkoutModel.Country = customer.Country ?? "";
-    }
-
-    /// <summary>
-    /// Core Transaction Logic: Converts the ephemeral cart state into permanent database entities,
-    /// updates user profile information, and triggers the success UI state.
-    /// </summary>
-    private async Task HandleCheckout()
-    {
-        if (isProcessing)
-            return;
-
-        if (AuthService.CurrentUser is null)
+        if (!await AuthService.IsAuthorizedAsync() || AuthService.CurrentUser is not { } customer)
         {
             NavManager.NavigateTo("/login");
             return;
         }
+        var names = customer.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        checkoutModel.FirstName = names.FirstOrDefault() ?? "";
+        checkoutModel.LastName = string.Join(" ", names.Skip(1));
+        checkoutModel.Email = customer.Email;
+        checkoutModel.Phone = customer.Phone ?? "";
+        checkoutModel.Address = customer.Address ?? "";
+        checkoutModel.City = customer.City ?? "";
+        checkoutModel.PostalCode = customer.ZipCode ?? "";
+        checkoutModel.Country = customer.Country ?? "";
+        CartService.OnChange += HandleCartChanged;
+        await RefreshQuoteAsync();
+    }
 
+    // Cart notifications run on the renderer; any changed selection invalidates the displayed quote.
+    private void HandleCartChanged() => _ = InvokeAsync(async () =>
+    {
+        if (disposed) return;
+        quoteVersion++;
+        quote = null;
+        if (!isProcessing)
+            await RefreshQuoteAsync();
+        StateHasChanged();
+    });
+
+    /// <summary>Refreshes only the summary, retaining the customer's contact and delivery fields.</summary>
+    private async Task RefreshQuoteAsync()
+    {
+        var version = ++quoteVersion;
+        quote = null;
+        errorMessage = "";
+        priceNotice = "";
         if (!CartService.CartItems.Any())
+        {
+            isLoadingQuote = false;
             return;
-
-        errorMessage = string.Empty;
-        isProcessing = true;
-
+        }
+        isLoadingQuote = true;
+        var items = CartService.CartItems.Select(item => new CreateOrderLine
+        {
+            ProductId = item.Product.Id, Size = item.Size, Quantity = item.Quantity
+        }).ToArray();
         try
         {
-            var request = new CreateOrderRequest
-            {
-                CustomerName = $"{checkoutModel.FirstName.Trim()} {checkoutModel.LastName.Trim()}",
-                CustomerEmail = checkoutModel.Email,
-                CustomerPhone = checkoutModel.Phone,
-                ShippingAddress =
-                    $"{checkoutModel.Address}, {checkoutModel.City}, " +
-                    $"{checkoutModel.Country} - {checkoutModel.PostalCode}",
-
-                Items = CartService.CartItems.Select(item => new CreateOrderLine
-                {
-                    ProductId = item.Product.Id,
-                    Size = item.Size,
-                    Quantity = item.Quantity
-                }).ToList()
-            };
-
-            int savedOrderId = await OrderService.CreateOrderAsync(request);
-
-            CartService.ClearCart();
-            NavManager.NavigateTo($"/order-success/{savedOrderId}");
+            var current = await OrderService.GetCheckoutQuoteAsync(items);
+            if (!disposed && version == quoteVersion && MatchesCart(current))
+                quote = current;
         }
-        catch (StockUnavailableException ex)
+        catch (UnauthorizedAccessException) { NavManager.NavigateTo("/login"); }
+        catch (StockUnavailableException exception)
         {
-            // Keep form values and cart selections so the customer can correct the quantity.
-            errorMessage = ex.Message;
+            if (version == quoteVersion) errorMessage = exception.Message;
         }
-        catch (ArgumentException ex)
+        catch (Exception exception)
         {
-            errorMessage = ex.Message;
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine(ex);
-            errorMessage = "Your order could not be placed. Please try again.";
+            Logger.LogError(exception, "Checkout summary could not be loaded.");
+            if (version == quoteVersion)
+                errorMessage = "Some products or options could not be confirmed. Review your bag or retry the summary.";
         }
         finally
         {
-            isProcessing = false;
+            if (version == quoteVersion) isLoadingQuote = false;
         }
     }
 
+    // Compare selections rather than stale cart prices; the service supplies the displayed prices.
+    private bool MatchesCart(CheckoutQuote current) =>
+        current.Items.Count == CartService.CartItems.Count &&
+        current.Items.Zip(CartService.CartItems).All(pair =>
+            pair.First.ProductId == pair.Second.Product.Id &&
+            pair.First.Size == (pair.Second.Size ?? "") && pair.First.Quantity == pair.Second.Quantity);
+
+    /// <summary>Submits the exact displayed selections and requires another click after a price change.</summary>
+    private async Task HandleCheckout()
+    {
+        if (isProcessing || isLoadingQuote || quote is not { } displayed)
+            return;
+        if (AuthService.CurrentUser is not { } customer)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
+        if (!MatchesCart(displayed))
+        {
+            await RefreshQuoteAsync();
+            return;
+        }
+        errorMessage = "";
+        priceNotice = "";
+        isProcessing = true;
+        var request = new CreateOrderRequest
+        {
+            CustomerName = $"{checkoutModel.FirstName.Trim()} {checkoutModel.LastName.Trim()}",
+            CustomerEmail = checkoutModel.Email,
+            CustomerPhone = checkoutModel.Phone,
+            ShippingAddress = $"{checkoutModel.Address}, {checkoutModel.City}, " +
+                $"{checkoutModel.Country} - {checkoutModel.PostalCode}",
+            ExpectedTotal = displayed.Total,
+            Items = displayed.Items.Select(item => new CreateOrderLine
+            {
+                ProductId = item.ProductId, Size = item.Size, Quantity = item.Quantity,
+                ExpectedUnitPrice = item.UnitPrice
+            }).ToList()
+        };
+        try
+        {
+            var savedOrderId = await OrderService.CreateOrderAsync(request);
+
+            // The order is committed. Browser persistence must never make it appear to have failed.
+            try
+            {
+                var completed = await CartStore.CompletePurchaseAsync(customer, displayed.Items);
+                if (!completed && ReferenceEquals(AuthService.CurrentUser, customer))
+                    Logger.LogWarning("Order {OrderId} was saved, but its shopping session was not ready for cart completion.", savedOrderId);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning(exception, "Order {OrderId} was saved, but the browser bag could not be persisted.", savedOrderId);
+            }
+            // An account switch must not clear another customer's bag or expose this confirmation.
+            NavManager.NavigateTo(ReferenceEquals(AuthService.CurrentUser, customer)
+                ? $"/order-success/{savedOrderId}" : "/login");
+        }
+        catch (OrderPriceChangedException exception)
+        {
+            // No order or stock change occurred. Show the new prices and wait for explicit confirmation.
+            quote = MatchesCart(exception.CurrentQuote) ? exception.CurrentQuote : null;
+            priceNotice = "Prices changed. No order was placed. Review the updated summary, then select Place Order again.";
+        }
+        catch (UnauthorizedAccessException) { NavManager.NavigateTo("/login"); }
+        catch (StockUnavailableException exception)
+        {
+            quote = null;
+            errorMessage = exception.Message;
+        }
+        catch (ArgumentException exception) { errorMessage = exception.Message; }
+        catch (InvalidOperationException exception)
+        {
+            quote = null;
+            Logger.LogWarning(exception, "Checkout selections could not be confirmed.");
+            errorMessage = "A selected product or option is no longer available. Please review your bag.";
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Order creation failed.");
+            errorMessage = "Your order could not be placed. Please try again.";
+        }
+        finally { isProcessing = false; }
+    }
+
+    // Navigation must detach the event handler so old checkout pages cannot refresh or submit.
+    public void Dispose()
+    {
+        disposed = true;
+        quoteVersion++;
+        CartService.OnChange -= HandleCartChanged;
+    }
+
+    private static string GetImageUrl(string? url) =>
+        string.IsNullOrWhiteSpace(url) ? "/images/placeholder.png" : url;
+
+    /// <summary>Retains field-level validation independently of quote loading and submission failures.</summary>
     public class CheckoutModel
     {
         [Required(ErrorMessage = "First name is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string FirstName { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Last name is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string LastName { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Email is required.")]
@@ -294,7 +404,7 @@
         public string Address { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "City is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string City { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Postal code is required.")]
@@ -302,7 +412,7 @@
         public string PostalCode { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Country is required.")]
-        [RegularExpression(@"^[a-zA-Z\s]+$", ErrorMessage = "Only letters are allowed.")]
+        [RegularExpression(@"^[\p{L}\p{M}\s.'’\-]+$", ErrorMessage = "Please enter a valid name or place.")]
         public string Country { get; set; } = string.Empty;
 
     }

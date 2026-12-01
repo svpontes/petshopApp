@@ -22,6 +22,7 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         order.Property(item => item.Status).IsRequired();
         order.Property(item => item.CustomerName).IsRequired();
         order.Property(item => item.CustomerEmail).IsRequired();
+        order.Property(item => item.CustomerPhone).IsRequired();
         order.Property(item => item.ShippingAddress).IsRequired();
         order.Property(item => item.SerializedItems).IsRequired();
         order.Property(item => item.UserId).IsRequired(false);

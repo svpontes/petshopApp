@@ -261,12 +261,11 @@ public sealed class OrderPersistenceTests
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(PreviousMigration);
         await setup.SeedAsync();
-        await setup.SaveOrderAsync();
+        await InsertLegacyOrderAsync(db, setup.NewOrder());
         var legacy = setup.NewOrder();
         legacy.UserId = null;
         legacy.SerializedItems = "[ {\"productid\":123,\"quantity\":2,\"price\":3.125,\"size\":\"old label\",\"legacy\":true} ]";
-        db.Orders.Add(legacy);
-        await db.SaveChangesAsync();
+        await InsertLegacyOrderAsync(db, legacy);
         var before = await SnapshotDatabaseAsync(db);
 
         await migrator.MigrateAsync(CurrentMigration);
@@ -277,8 +276,18 @@ public sealed class OrderPersistenceTests
         Assert.Equal(before, await SnapshotDatabaseAsync(db));
         await migrator.MigrateAsync(CurrentMigration);
         Assert.Equal(before, await SnapshotDatabaseAsync(db));
-        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        // This test targets the index migration, even after later additive migrations exist.
+        Assert.Contains(CurrentMigration, await db.Database.GetAppliedMigrationsAsync());
     }
+
+    /// <summary>Seeds the historical schema without referencing columns introduced by later models.</summary>
+    private static Task<int> InsertLegacyOrderAsync(ApplicationDbContext db, Order order) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO Orders (UserId, OrderDate, TotalAmount, Status, CustomerName,
+                CustomerEmail, ShippingAddress, SerializedItems)
+            VALUES ({order.UserId}, {order.OrderDate}, {order.TotalAmount}, {order.Status},
+                {order.CustomerName}, {order.CustomerEmail}, {order.ShippingAddress}, {order.SerializedItems});
+            """);
 
     /// <summary>Compare raw column values so JSON whitespace, timestamps and credential fields are covered.</summary>
     private static async Task<string> SnapshotDatabaseAsync(ApplicationDbContext db)

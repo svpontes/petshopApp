@@ -28,6 +28,9 @@ public class Order
     // Purchase-time customer data remains independent of subsequent profile edits.
     public string CustomerName { get; set; } = "";
     public string CustomerEmail { get; set; } = "";
+
+    // Preserve the delivery contact entered at purchase time, independently of the account profile.
+    public string CustomerPhone { get; set; } = "";
     public string ShippingAddress { get; set; } = "";
 
     // Keep the raw persisted snapshot so status changes and migrations do not reserialize history.

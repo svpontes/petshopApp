@@ -1,4 +1,3 @@
-
 using System.ComponentModel.DataAnnotations;
 using PetShopApp.Models;
 using PetShopApp.Data;
@@ -13,6 +12,9 @@ public sealed class CreateOrderRequest
     public string CustomerPhone { get; set; } = "";
     public string ShippingAddress { get; set; } = "";
     public List<CreateOrderLine> Items { get; set; } = new();
+
+    // A displayed total is a comparison value, never a trusted charge amount.
+    public decimal? ExpectedTotal { get; set; }
 }
 
 public sealed class CreateOrderLine
@@ -20,9 +22,12 @@ public sealed class CreateOrderLine
     public int ProductId { get; set; }
     public string Size { get; set; } = "";
     public int Quantity { get; set; }
+
+    // Optional for existing service callers; checkout always supplies its displayed unit price.
+    public decimal? ExpectedUnitPrice { get; set; }
 }
 
-public class OrderService
+public partial class OrderService
 {
     private readonly IDbContextFactory<ApplicationDbContext> _dbFactory;
     private readonly AuthService _authService;
@@ -68,6 +73,16 @@ public class OrderService
         // Uses actual database prices and validates selected variants.
         decimal total = CalculateTotal(request, products);
 
+        // Compare every displayed line, including price changes that cancel out in the total.
+        // A mismatch throws before any stock decrement or order INSERT.
+        var currentQuote = BuildCheckoutQuote(request.Items, products);
+        if ((request.ExpectedTotal is decimal expectedTotal && expectedTotal != total) ||
+            request.Items.Zip(currentQuote.Items).Any(pair =>
+                pair.First.ExpectedUnitPrice is decimal expected && expected != pair.Second.UnitPrice))
+        {
+            throw new OrderPriceChangedException(currentQuote);
+        }
+
         var productsById = products.ToDictionary(p => p.Id);
 
         var purchasedItems = new List<OrderItem>();
@@ -103,6 +118,7 @@ public class OrderService
             UserId = customer.Id,
             CustomerName = request.CustomerName.Trim(),
             CustomerEmail = request.CustomerEmail.Trim(),
+            CustomerPhone = request.CustomerPhone.Trim(),
             ShippingAddress = request.ShippingAddress.Trim(),
             OrderDate = DateTime.UtcNow,
             Status = "Processing",
@@ -151,6 +167,84 @@ public class OrderService
         return order.Id;
     }
 
+    /// <summary>Returns only an order owned by the current customer, rechecking the session before returning.</summary>
+    public async Task<Order?> GetCustomerOrderAsync(int orderId)
+    {
+        var customer = _authService.CurrentUser;
+        if (customer is null || !await _authService.IsAuthorizedAsync())
+            throw new UnauthorizedAccessException("Please sign in again.");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var order = await db.Orders.AsNoTracking()
+            .SingleOrDefaultAsync(o => o.Id == orderId && o.UserId == customer.Id);
+
+        if (!await _authService.IsAuthorizedAsync() ||
+            !ReferenceEquals(_authService.CurrentUser, customer))
+            throw new UnauthorizedAccessException("Your session has changed.");
+
+        return order;
+    }
+
+    /// <summary>Lists saved purchase snapshots newest first after checking current administrator membership.</summary>
+    public async Task<List<Order>> GetAdminOrdersAsync()
+    {
+        var admin = _authService.CurrentUser;
+        if (admin is null || !await _authService.IsAuthorizedAsync(requireAdmin: true))
+            throw new UnauthorizedAccessException("Administrator access is required.");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var orders = await db.Orders.AsNoTracking()
+            .OrderByDescending(o => o.OrderDate)
+            .ThenByDescending(o => o.Id)
+            .ToListAsync();
+
+        if (!await _authService.IsAuthorizedAsync(requireAdmin: true) ||
+            !ReferenceEquals(_authService.CurrentUser, admin))
+            throw new UnauthorizedAccessException("Administrator access is required.");
+
+        return orders;
+    }
+
+    /// <summary>Defines the supported fulfillment workflow without introducing cancellation or payment states.</summary>
+    public static string? NextStatus(string currentStatus) => currentStatus switch
+    {
+        "Processing" => "Shipped",
+        "Shipped" => "Delivered",
+        _ => null
+    };
+
+    /// <summary>Changes only the fulfillment status and rejects stale or unauthorized administrative updates.</summary>
+    public async Task UpdateOrderStatusAsync(int orderId, string newStatus)
+    {
+        var admin = _authService.CurrentUser;
+        if (admin is null || !await _authService.IsAuthorizedAsync(requireAdmin: true))
+            throw new UnauthorizedAccessException("Administrator access is required.");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var order = await db.Orders.AsNoTracking()
+            .SingleOrDefaultAsync(o => o.Id == orderId);
+
+        if (order is null)
+            throw new InvalidOperationException("The order was not found.");
+
+        var nextStatus = NextStatus(order.Status);
+        if (nextStatus is null || newStatus != nextStatus)
+            throw new InvalidOperationException("This status change is not allowed.");
+
+        if (!await _authService.IsAuthorizedAsync(requireAdmin: true) ||
+            !ReferenceEquals(_authService.CurrentUser, admin))
+            throw new UnauthorizedAccessException("Administrator access is required.");
+
+        // Update only the status. The original purchase details must stay unchanged.
+        // Checking the old status also prevents overwriting another admin's update.
+        var updated = await db.Orders
+            .Where(o => o.Id == orderId && o.Status == order.Status)
+            .ExecuteUpdateAsync(update => update.SetProperty(o => o.Status, newStatus));
+
+        if (updated != 1)
+            throw new InvalidOperationException("The order has changed. Please refresh and try again.");
+    }
+
     // Validate customer information and order items
     public IReadOnlyList<string> Validate(CreateOrderRequest? request)
     {
@@ -175,20 +269,7 @@ public class OrderService
         if (string.IsNullOrWhiteSpace(request.ShippingAddress))
             errors.Add("Shipping address is required.");
 
-        if (request.Items == null || request.Items.Count == 0)
-        {
-            errors.Add("The order must contain at least one item.");
-        }
-        else
-        {
-            foreach (var item in request.Items)
-            {
-                if (item == null || item.ProductId <= 0)
-                    errors.Add("Invalid product.");
-                else if (item.Quantity <= 0)
-                    errors.Add("Product quantity must be greater than zero.");
-            }
-        }
+        errors.AddRange(ValidateOrderLines(request.Items));
 
         return errors;
     }
@@ -212,42 +293,7 @@ public class OrderService
 
         foreach (var item in request.Items)
         {
-            if (!productsById.TryGetValue(item.ProductId, out var product))
-                throw new InvalidOperationException(
-                    $"Product {item.ProductId} does not exist.");
-
-            decimal unitPrice;
-
-            if (product.Variants.Count > 0)
-            {
-                var variant = product.Variants.FirstOrDefault(v =>
-                    v.ProductId == product.Id &&
-                    v.Label == item.Size);
-
-                if (variant == null)
-                    throw new InvalidOperationException(
-                        $"Invalid variant for product {product.Id}.");
-
-                unitPrice = variant.Price;
-            }
-            else
-            {
-                if (product.AvailableSizes.Count > 0 &&
-                    !product.AvailableSizes.Contains(item.Size))
-                    throw new InvalidOperationException(
-                        $"Invalid option for product {product.Id}.");
-
-                if (product.AvailableSizes.Count == 0 &&
-                    !string.IsNullOrWhiteSpace(item.Size))
-                    throw new InvalidOperationException(
-                        $"Product {product.Id} has no options.");
-
-                unitPrice = product.Price;
-            }
-
-            if (unitPrice < 0)
-                throw new InvalidOperationException(
-                    $"Product {product.Id} has an invalid price.");
+            var unitPrice = ResolveRegularUnitPrice(item, productsById);
 
             var saleUnitPrice = StorePromotion.GetSaleUnitPrice(unitPrice);
             total = checked(total + saleUnitPrice * item.Quantity);
