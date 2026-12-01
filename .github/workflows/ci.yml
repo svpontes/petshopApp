@@ -1,0 +1,81 @@
+# Build and test proposed changes before they enter the shared main branch.
+name: CI
+
+on:
+  # Every new commit to a pull request targeting main receives the same checks.
+  pull_request:
+    branches: [main]
+  # Check the final integrated commit after a merge as well.
+  push:
+    branches: [main]
+  # Manual runs become available when this workflow exists on the default branch.
+  workflow_dispatch:
+
+# The build reads repository contents and does not change repository settings.
+permissions:
+  contents: read
+
+# Replace an older run when a newer commit is pushed to the same PR or branch.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # Keep this name stable when selecting the required merge check.
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+    steps:
+      # Pin action revisions so a moving version tag cannot change this workflow.
+      - name: Check out the tested commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      # Use the repository SDK requirement, including its exact version selection.
+      - name: Install the SDK from global.json
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+
+      # Record the checked source and installed SDK in the downloadable job log.
+      - name: Record source and SDK
+        run: |
+          git rev-parse HEAD
+          dotnet --info
+
+      # Restore once for the application and the automated test project.
+      - name: Restore dependencies
+        run: dotnet restore PetShopApp.slnx -m:1
+
+      # A compilation error stops the job before the test step can use old output.
+      - name: Build the solution
+        run: dotnet build PetShopApp.slnx --configuration Release --no-restore -m:1 -p:UseSharedCompilation=false
+
+      # Fixtures create isolated SQLite databases; no application database is opened.
+      - name: Run automated tests
+        id: tests
+        run: >-
+          dotnet test PetShopApp.slnx
+          --configuration Release
+          --no-build
+          --no-restore
+          -m:1
+          --logger trx
+          --results-directory TestResults
+
+      # Keep reports from failing tests; this step does not turn a failed job green.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: TestResults/**/*.trx
+          retention-days: 14
+          # A failed restore or build may correctly prevent any test report existing.
+          if-no-files-found: warn
