@@ -109,11 +109,7 @@
             @* Feedback for validation or database errors *@
             @if (!string.IsNullOrEmpty(errorMessage))
             {
-                <div role="alert"
-                    class="alert alert-danger bg-transparent border-danger text-danger small rounded-0 mb-3">
-                    @errorMessage
-
-                </div>
+                <InventoryFeedback Message="@errorMessage" IsError="true" OnDismiss="DismissRegistrationFeedback" />
             }
 
             <button type="submit" class="btn btn-dark w-100 fw-bold">
@@ -133,6 +129,12 @@
     private string password = "";
     // Keep local validation feedback separate from server feedback.
     private string localErrorMessage = "";
+    // Keep entered account details when a customer closes a validation notice.
+    private void DismissRegistrationFeedback()
+    {
+        localErrorMessage = "";
+        Error = null;
+    }
     // Keep confirmation separate from the password sent to Identity.
     private string confirmPassword = "";
     [SupplyParameterFromQuery(Name = "error")]

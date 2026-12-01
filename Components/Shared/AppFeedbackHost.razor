@@ -1,0 +1,35 @@
+@using PetShopApp.Services
+@inject AppFeedbackService Feedback
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@* Render once per layout, outside offcanvas panels and product forms. *@
+<InventoryFeedback @key="Feedback.Current?.Id" IsHost="true" DimBackground="@DimBackground" />
+
+@code {
+    // Login opts into a darker background while other layouts retain the standard notice.
+    [Parameter] public bool DimBackground { get; set; }
+    private bool disposed;
+
+    protected override void OnInitialized()
+    {
+        Feedback.Changed += Refresh;
+        Navigation.LocationChanged += HandleNavigation;
+    }
+
+    // Queue rendering through the circuit dispatcher when any page publishes feedback.
+    private void Refresh()
+    {
+        if (!disposed) _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleNavigation(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
+        => Feedback.Clear();
+
+    public void Dispose()
+    {
+        disposed = true;
+        Feedback.Changed -= Refresh;
+        Navigation.LocationChanged -= HandleNavigation;
+    }
+}

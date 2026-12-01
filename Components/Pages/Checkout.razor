@@ -41,18 +41,11 @@
                     <h5 class="fw-bold mb-4">Delivery Details</h5>
 
                     @* EditForm: Manages the checkout form state and triggers HandleCheckout only if validation passes *@
-                    @if (!string.IsNullOrEmpty(errorMessage))
-                    {
-                        <div class="alert alert-danger" role="alert">
-                            @errorMessage
-                            <a href="/cart" class="d-block mt-2">Review your bag</a>
-                        </div>
-                    }
-
-                    @if (!string.IsNullOrEmpty(priceNotice))
-                    {
-                        <div class="alert alert-warning" role="alert">@priceNotice</div>
-                    }
+                    @* Closing this notice does not confirm a changed quote or submit the order. *@
+                    <InventoryFeedback Message="@(!string.IsNullOrEmpty(errorMessage) ? errorMessage : priceNotice)"
+                                       Title="@(string.IsNullOrEmpty(errorMessage) ? "Review updated prices" : "Please review")"
+                                       IsError="true" ActionHref="@(string.IsNullOrEmpty(errorMessage) ? null : "/cart")"
+                                       ActionText="Review your bag" OnDismiss="DismissCheckoutFeedback" />
 
                     <EditForm Model="@checkoutModel" OnValidSubmit="HandleCheckout">
                         <DataAnnotationsValidator />
@@ -206,6 +199,12 @@
     private CheckoutQuote? quote;
     private string errorMessage = "";
     private string priceNotice = "";
+    // Dismiss presentation only; the saved quote and server price checks remain authoritative.
+    private void DismissCheckoutFeedback()
+    {
+        errorMessage = "";
+        priceNotice = "";
+    }
     private bool isProcessing;
     private bool isLoadingQuote;
     private bool disposed;

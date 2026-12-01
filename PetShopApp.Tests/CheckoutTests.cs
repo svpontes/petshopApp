@@ -475,6 +475,7 @@ public sealed class CheckoutTests
             services.AddScoped<AuthService>();
             services.AddScoped<OrderService>();
             services.AddScoped<CartService>();
+            services.AddScoped<AppFeedbackService>();
             services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
             services.AddScoped<TestBrowserStorage>();
             services.AddScoped<IJSRuntime>(provider => provider.GetRequiredService<TestBrowserStorage>());

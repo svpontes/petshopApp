@@ -1,24 +1,67 @@
-@* Keep operation feedback visible at the viewport center without moving the page. *@
-@if (!string.IsNullOrWhiteSpace(Message))
+@using PetShopApp.Services
+@inject AppFeedbackService Feedback
+@implements IDisposable
+
+@* Only the layout host renders a window; page instances publish their current message. *@
+@if (IsHost && Feedback.Current is { } notice)
 {
-    <div class="inventory-feedback-layer">
-        <div class="inventory-feedback @(IsError ? "is-error" : "is-success")"
-             role="@(IsError ? "alert" : "status")"
-             aria-live="@(IsError ? "assertive" : "polite")"
-             aria-atomic="true">
-            <div class="feedback-content">
-                <strong class="feedback-title">@(IsError ? "Please review" : "Success")</strong>
-                <p class="feedback-message">@Message</p>
-            </div>
-            <button type="button" class="feedback-close" aria-label="Dismiss message" @onclick="OnDismiss">
+    <div class="inventory-feedback-layer @(DimBackground ? "with-backdrop" : "")">
+        <div @key="notice.Id" class="inventory-feedback"
+             role="@(notice.IsError ? "alert" : "status")"
+             aria-live="@(notice.IsError ? "assertive" : "polite")" aria-atomic="true">
+            <button type="button" class="feedback-close" aria-label="Dismiss message"
+                    @onclick="() => Feedback.DismissAsync(notice.Id)">
                 <span aria-hidden="true">×</span>
             </button>
+            <strong class="feedback-title">@notice.Title</strong>
+            <p class="feedback-message">@notice.Message</p>
+            @if (!string.IsNullOrEmpty(notice.ActionHref))
+            {
+                <a class="feedback-action" href="@notice.ActionHref">
+                    @if (notice.ActionHref == "/cart")
+                    {
+                        <i class="bi bi-bag" aria-hidden="true"></i>
+                    }
+                    @notice.ActionText
+                </a>
+            }
+            @if (notice.ChildContent is not null)
+            {
+                <div class="feedback-extra">@notice.ChildContent</div>
+            }
         </div>
     </div>
 }
 
 @code {
+    [Parameter] public bool IsHost { get; set; }
+    [Parameter] public bool DimBackground { get; set; }
     [Parameter] public string Message { get; set; } = "";
+    [Parameter] public string? Title { get; set; }
     [Parameter] public bool IsError { get; set; }
+    [Parameter] public string? ActionHref { get; set; }
+    [Parameter] public string? ActionText { get; set; }
     [Parameter] public EventCallback OnDismiss { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly Guid owner = Guid.NewGuid();
+    private (string, string?, bool, string?, string?)? previous;
+
+    /// <summary>Publish only changed messages, so closing a notice does not reopen it on every render.</summary>
+    protected override void OnParametersSet()
+    {
+        if (IsHost) return;
+        var state = (Message, Title, IsError, ActionHref, ActionText);
+        if (previous is { } existing && existing == state) return;
+        previous = state;
+        if (string.IsNullOrWhiteSpace(Message)) Feedback.ClearOwner(owner);
+        else Feedback.Publish(owner, Message, Title, IsError,
+            ActionHref, ActionText, ChildContent, OnDismiss);
+    }
+
+    // A removed source clears only its own notice, never a more recent operation's result.
+    public void Dispose()
+    {
+        if (!IsHost) Feedback.ClearOwner(owner);
+    }
 }

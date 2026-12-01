@@ -16,6 +16,9 @@ public class CartService
     public decimal TotalPrice => items.Sum(item => item.UnitPrice * item.Quantity);
     public string LastError { get; private set; } = "";
 
+    /// <summary>Dismisses feedback without changing selections, prices or inventory.</summary>
+    public void ClearError() => LastError = "";
+
     /// <summary>
     /// Counts units already selected from the same physical stock pool.
     /// Legacy CSV options share one pool; priced variants do not.

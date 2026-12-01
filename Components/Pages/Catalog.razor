@@ -5,22 +5,39 @@
 @using PetShopApp.Components.Shared
 @inject PetShopApp.Services.ProductService ProductService
 @inject ILogger<Catalog> Logger
+@inject NavigationManager Navigation
 @rendermode InteractiveServer
 @inject PetShopApp.Services.CartService CartService
 
 @* --- PRODUCT CATALOG COMPONENT ---
-   Purpose: Displays available products and filters them by their category ID.
+   Purpose: Displays available products filtered by animal and category through shareable URLs.
    Includes features like dynamic image rendering, size badges,
    and an integrated Quick View purchasing system.
 *@
 
-<PageTitle>Catalog | Pet Love Care</PageTitle>
+<PageTitle>@CatalogHeading | Pet Love Care</PageTitle>
 
 <section class="container py-5">
-    <h2 class="fw-bold text-uppercase mb-4">Products</h2>
+    <h2 class="fw-bold text-uppercase mb-4">@CatalogHeading</h2>
 
-    @* Load category options through the shared service and bind the selected ID. *@
+    @* Keep both filters in the URL so reloads, bookmarks and browser navigation restore them. *@
     <div class="row align-items-end g-3 mb-4">
+        <div class="col-12 col-md-6 col-lg-4">
+            <label for="catalog-animal" class="form-label fw-bold">Animal</label>
+            <select id="catalog-animal" class="form-select rounded-0"
+                    @bind="selectedAnimal" @bind:after="ApplyAnimalFilter" disabled="@isLoading">
+                <option value="">All animals</option>
+                @foreach (var animal in animalTypes)
+                {
+                    <option @key="animal.Id" value="@animal.Name.Trim().ToLowerInvariant()">@animal.Name</option>
+                }
+                @if (selectedAnimal.Length > 0 && !animalTypes.Any(animal =>
+                    string.Equals(animal.Name.Trim(), selectedAnimal, StringComparison.OrdinalIgnoreCase)))
+                {
+                    <option value="@selectedAnimal">Unavailable animal</option>
+                }
+            </select>
+        </div>
         <div class="col-12 col-md-6 col-lg-4">
             <label for="catalog-category" class="form-label fw-bold">
                 Category
@@ -28,7 +45,7 @@
             <select id="catalog-category"
                     class="form-select rounded-0"
                     @bind="selectedCategoryId"
-                    @bind:after="LoadCatalogAsync"
+                    @bind:after="ApplyCategoryFilter"
                     disabled="@isLoading">
                 <option value="">All categories</option>
                 @foreach (var category in categories)
@@ -41,10 +58,14 @@
         </div>
         @if (!isLoading && string.IsNullOrEmpty(loadError))
         {
-            <div class="col-12 col-md-auto">
+            <div class="col-12 col-md-auto d-flex flex-wrap align-items-center gap-3">
                 <p class="text-muted small mb-0" role="status" aria-live="polite">
                     @products.Count product(s) found.
                 </p>
+                @if (selectedAnimal.Length > 0 || selectedCategoryId is not null)
+                {
+                    <a href="/catalog" class="btn btn-outline-dark rounded-0">All products</a>
+                }
             </div>
         }
     </div>
@@ -56,21 +77,19 @@
     }
     else if (!string.IsNullOrEmpty(loadError))
     {
-        <div class="alert alert-danger rounded-0" role="alert">
-            <p>@loadError</p>
-            <button type="button" class="btn btn-outline-dark rounded-0"
-                    @onclick="LoadCatalogAsync">
+        <InventoryFeedback @key="catalogLoadVersion" Message="@loadError" IsError="true">
+            <button type="button" class="btn btn-outline-dark rounded-0" @onclick="LoadCatalogAsync">
                 Try again
             </button>
-        </div>
+        </InventoryFeedback>
     }
     else if (products.Count == 0)
     {
         <div class="text-center py-5">
             <p class="lead text-muted mb-0">
-                @(selectedCategoryId is null
+                @(selectedCategoryId is null && selectedAnimal.Length == 0
                     ? "No products available yet."
-                    : "No products in this category.")
+                    : "No products match the selected filters.")
             </p>
         </div>
     }
@@ -180,31 +199,51 @@
 @code {
     private List<Product> products = new();
     private List<Category> categories = new();
+    private List<AnimalType> animalTypes = new();
     private int? selectedCategoryId;
+    private string selectedAnimal = "";
+
+    [SupplyParameterFromQuery(Name = "animal")]
+    public string? AnimalFilter { get; set; }
+    [SupplyParameterFromQuery(Name = "category")]
+    public int? CategoryFilter { get; set; }
+
+    private string CatalogHeading => selectedAnimal.Length == 0 ? "Products"
+        : $"{animalTypes.FirstOrDefault(animal => string.Equals(animal.Name.Trim(), selectedAnimal,
+            StringComparison.OrdinalIgnoreCase))?.Name ?? selectedAnimal} products";
+
+    // Updating one filter preserves the other query parameter.
+    private void ApplyAnimalFilter() => Navigation.NavigateTo(
+        Navigation.GetUriWithQueryParameter("animal", selectedAnimal.Length == 0 ? null : selectedAnimal));
+    private void ApplyCategoryFilter() => Navigation.NavigateTo(
+        Navigation.GetUriWithQueryParameter("category", selectedCategoryId));
     private bool isLoading = true;
     private string loadError = "";
 
-    // Only the latest category request may update the visible catalog.
+    // Only the latest filter request may update the visible catalog.
     private int catalogLoadVersion;
     private bool isPanelOpen;
     private Product? selectedProduct;
     private readonly Dictionary<int, ProductVariant> selectedVariants = new();
     /// <summary>
-    /// Loads the first unfiltered catalog and its category options.
+    /// Reloads after animal links change the query on the same catalog route.
     /// </summary>
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        selectedAnimal = AnimalFilter?.Trim().ToLowerInvariant() ?? "";
+        selectedCategoryId = CategoryFilter;
         await LoadCatalogAsync();
     }
 
     /// <summary>
-    /// Reloads category options and the products belonging to the selected category.
+    /// Reloads lookup options and products matching the selected animal and category.
     /// Stale asynchronous responses cannot replace a more recent selection.
     /// </summary>
     private async Task LoadCatalogAsync()
     {
         var requestVersion = ++catalogLoadVersion;
         var requestedCategoryId = selectedCategoryId;
+        var requestedAnimal = selectedAnimal;
         isLoading = true;
         loadError = "";
 
@@ -215,8 +254,9 @@
         try
         {
             var loadedCategories = await ProductService.GetCategoriesAsync();
+            var loadedAnimals = await ProductService.GetAnimalTypesAsync();
 
-            // Return to all products if the previously selected category was removed.
+            // Clear a removed category while keeping the selected animal.
             if (requestedCategoryId is int categoryId &&
                 !loadedCategories.Any(category => category.Id == categoryId))
             {
@@ -224,12 +264,13 @@
             }
 
             var loadedProducts = await ProductService
-                .GetCatalogProductsAsync(requestedCategoryId);
+                .GetCatalogProductsAsync(requestedCategoryId, requestedAnimal);
 
             if (requestVersion != catalogLoadVersion)
                 return;
 
             categories = loadedCategories;
+            animalTypes = loadedAnimals;
             products = loadedProducts;
             selectedCategoryId = requestedCategoryId;
             selectedVariants.Clear();

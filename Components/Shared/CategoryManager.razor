@@ -15,15 +15,15 @@
     <div class="card-body">
         @if (!OnError.HasDelegate && !string.IsNullOrEmpty(formError))
         {
-            <div class="alert alert-danger rounded-0" role="alert">@formError</div>
+            <InventoryFeedback Message="@formError" IsError="true" />
         }
         @if (!OnSuccess.HasDelegate && !string.IsNullOrEmpty(statusMessage))
         {
-            <div class="alert alert-success rounded-0" role="status">@statusMessage</div>
+            <InventoryFeedback Message="@statusMessage" />
         }
         @if (!OnError.HasDelegate && !string.IsNullOrEmpty(loadError))
         {
-            <div class="alert alert-warning rounded-0" role="alert">@loadError</div>
+            <InventoryFeedback Message="@loadError" IsError="true" />
         }
         <fieldset disabled="@Unavailable" class="border-0 p-0 m-0" style="min-width: 0;">
             <EditForm @key="form" Model="@form" OnValidSubmit="SaveCategoryAsync">
@@ -90,6 +90,8 @@
 <dialog @ref="deleteDialog" class="category-delete-dialog" aria-labelledby="category-delete-title"
         aria-describedby="category-delete-description" @onkeydown="HandleDialogKeyAsync">
     <div class="dialog-content">
+        <button type="button" class="dialog-close" aria-label="Cancel category deletion"
+                disabled="@isSaving" @onclick="CancelDeletionAsync">×</button>
         <h3 id="category-delete-title" class="h5 fw-bold text-uppercase">Delete category?</h3>
         <p id="category-delete-description" class="mb-2">Delete <strong>@pendingDeletion?.Name</strong>?</p>
         <p class="small text-muted">Only an unused category can be deleted. This action cannot be undone.</p>

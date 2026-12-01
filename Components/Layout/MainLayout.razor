@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
 <div class="page">
     <Header />
@@ -10,8 +10,12 @@
     <Footer />
 </div>
 
-<div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
+@* The shared host escapes page panels and preserves the user's scroll position. *@
+<AppFeedbackHost />
+
+<div id="blazor-error-ui" data-nosnippet role="alert">
+    <strong>Something went wrong</strong>
+    <p>We couldn't continue. Please reload the page.</p>
     <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    <button type="button" class="dismiss" aria-label="Dismiss message">×</button>
 </div>

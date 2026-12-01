@@ -105,13 +105,9 @@ else
                         LOGOUT
                         </button>
                      </AccountForm>
-                     @if (!string.IsNullOrEmpty(statusMessage))
-                    {
-                            <div role="status"
-                                class="alert @(saveFailed ? "alert-danger" : "alert-success") mt-3 rounded-0 small p-2 text-center">
-                                @statusMessage
-                            </div>
-                    }
+                     @* Profile results use the same centered window as shopping actions. *@
+                     <InventoryFeedback Message="@statusMessage" IsError="@saveFailed"
+                                        Title="@(saveFailed ? "Please review" : "Profile updated!")" OnDismiss="() => statusMessage = string.Empty" />
                     
                 </div>
             </div>

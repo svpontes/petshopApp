@@ -27,7 +27,7 @@ else if (loadFailed)
 {
     <div class="container text-center my-5 py-5">
         <h1 class="h3 fw-bold">Product could not be loaded</h1>
-        <p role="alert">We couldn't load this product. Please try again.</p>
+        <InventoryFeedback @key="loadVersion" Message="We couldn't load this product. Please try again." IsError="true" />
         <button type="button" class="btn btn-dark rounded-0 me-2" @onclick="LoadProductAsync">TRY AGAIN</button>
         <a href="/catalog" class="btn btn-outline-dark rounded-0">BACK TO CATALOG</a>
     </div>
@@ -158,7 +158,7 @@ else
                 }
                 @if (!string.IsNullOrEmpty(stockError))
                 {
-                    <div class="alert alert-warning rounded-0" role="alert">@stockError</div>
+                    <InventoryFeedback Message="@stockError" IsError="true" OnDismiss="() => stockError = string.Empty" />
                 }
                 @* Quantity Adjustment Controls *@
                 <div class="mb-4">
@@ -174,14 +174,12 @@ else
                 @* Add to Cart Submission with Success Feedback *@
                 @if (showSuccessMessage)
                 {
-                    <div class="alert alert-dark text-center fw-bold py-3 mb-0">✓ ADDED TO CART</div>
+                    <InventoryFeedback Message="Product added to the bag successfully!" Title="Added to your bag!"
+                                       ActionHref="/cart" ActionText="View Bag" OnDismiss="() => showSuccessMessage = false" />
                 }
-                else
-                {
-                    <button class="btn btn-dark btn-lg w-100 fw-bold py-3 mt-3 shadow-sm text-uppercase" disabled="@(isAdding || PetShopApp.Services.ProductStock.IsSoldOut(product) || (SelectedVariant is not null && RemainingStock == 0))" @onclick="AddToCart">
-                        @(PetShopApp.Services.ProductStock.IsSoldOut(product) ? "OUT OF STOCK" : "Add to Cart")
-                    </button>
-                }
+                <button class="btn btn-dark btn-lg w-100 fw-bold py-3 mt-3 shadow-sm text-uppercase" disabled="@(isAdding || PetShopApp.Services.ProductStock.IsSoldOut(product) || (SelectedVariant is not null && RemainingStock == 0))" @onclick="AddToCart">
+                    @(PetShopApp.Services.ProductStock.IsSoldOut(product) ? "OUT OF STOCK" : "Add to Cart")
+                </button>
             </div>
         </div>
         @if (!string.IsNullOrWhiteSpace(product.MoreInformation))
@@ -218,7 +216,7 @@ else
 
             @if (!string.IsNullOrEmpty(reviewError))
             {
-                <p class="text-danger" role="alert">@reviewError</p>
+                <InventoryFeedback Message="@reviewError" IsError="true" OnDismiss="() => reviewError = string.Empty" />
             }
             @* Review List Display *@
             <div class="row mt-4">
@@ -425,6 +423,7 @@ else
         var version = loadVersion;
         isAdding = true;
         stockError = "";
+        showSuccessMessage = false;
         try
         {
             // Do not trust the product snapshot originally loaded by this page.
@@ -446,8 +445,7 @@ else
                 return;
             }
             showSuccessMessage = true;
-            await Task.Delay(1000);
-            if (!disposed && version == loadVersion) showSuccessMessage = false;
+            // Keep the result visible until the customer closes it or follows View Bag.
         }
         catch (Exception exception)
         {

@@ -56,3 +56,14 @@
         min-height: 84px;
     }
 }
+
+/* Keep the original icon layout and expose a visible keyboard focus target. */
+.header-petList .animal-link {
+    display: inline-flex;
+    border-radius: 50%;
+    text-decoration: none;
+}
+.header-petList .animal-link:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+}

@@ -1,34 +1,31 @@
-/* Center confirmation in the visible viewport regardless of the inventory scroll position. */
+/* Native confirmations remain centered and retain their existing focus trap. */
 .product-delete-dialog {
     position: fixed;
     inset: 0;
     margin: auto;
     box-sizing: border-box;
-    width: min(460px, calc(100vw - 32px));
+    width: min(520px, calc(100vw - 32px));
+    height: fit-content;
     max-height: calc(100dvh - 32px);
     overflow: auto;
     padding: 0;
-    border: 1px solid #ddd;
-    border-radius: 0;
-    background: #fff;
-    color: #212529;
+    border: 0;
+    border-radius: 16px;
+    background: var(--feedback-background, #e51b2b);
+    color: #fff;
     box-shadow: 0 12px 48px rgb(0 0 0 / 25%);
+    text-align: center;
 }
 
-/* The backdrop prevents actions on the inventory until the decision is finished. */
-.product-delete-dialog::backdrop {
-    background: rgb(0 0 0 / 50%);
-}
+.product-delete-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.product-delete-content { position: relative; padding: 32px 32px 24px; overflow-wrap: anywhere; }
+.product-delete-dialog h3 { color: inherit; }
+.product-delete-dialog .text-muted { color: #fff !important; }
+.product-delete-dialog .alert { background: transparent; color: #fff; border: 1px solid #fff; }
+.product-delete-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 20px; }
 
-.product-delete-content {
-    padding: 24px;
-    overflow-wrap: anywhere;
-}
-
-.product-delete-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 12px;
-    margin-top: 24px;
-}
+/* Keep the safe Cancel action first, with both choices styled like the reference. */
+.product-delete-actions .btn { border: 2px solid #fff; border-radius: 14px !important; background: transparent; color: #fff; padding: 8px 20px; }
+.product-delete-actions .btn:hover { background: rgb(255 255 255 / 14%); }
+.product-delete-dialog .dialog-close { position: absolute; top: 6px; right: 10px; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: #fff; font-size: 24px; }
+.product-delete-dialog button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }

@@ -24,9 +24,7 @@
     @* --- SECURITY LAYER --- *@
     @if (!AuthService.IsAdmin)
     {
-        <div class="alert alert-danger rounded-0">
-            Access denied. Administrators only.
-        </div>
+        <InventoryFeedback Message="Access denied. Administrators only." IsError="true" />
     }
     else
     {
@@ -328,6 +326,8 @@
                 aria-labelledby="product-delete-title" aria-describedby="product-delete-description"
                 @onkeydown="HandleProductDeleteKeyAsync">
             <div class="product-delete-content">
+                <button type="button" class="dialog-close" aria-label="Cancel product deletion"
+                        disabled="@isBusy" @onclick="CancelProductDeletionAsync">×</button>
                 <h3 id="product-delete-title" class="h5 fw-bold text-uppercase">Delete product?</h3>
                 <p id="product-delete-description">Delete <strong>@productToDelete?.Name</strong>?</p>
                 <p class="small text-muted">This action cannot be undone. Purchased order history will be preserved.</p>

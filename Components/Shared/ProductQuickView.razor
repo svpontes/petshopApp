@@ -3,6 +3,7 @@
 @inject CartService CartService
 @inject ProductService ProductService
 @inject ILogger<ProductQuickView> Logger
+@inject AppFeedbackService Feedback
 
 @* Load current inventory when the panel opens; cart selections never reserve stock. *@
 <div class="offcanvas offcanvas-end @(Show ? "show" : "")" tabindex="-1"
@@ -19,7 +20,7 @@
         }
         @if (!string.IsNullOrEmpty(stockError))
         {
-            <div class="alert alert-danger rounded-0" role="alert">@stockError</div>
+            <InventoryFeedback Message="@stockError" IsError="true" OnDismiss="() => stockError = string.Empty" />
         }
         @if (currentProduct is { } product)
         {
@@ -200,7 +201,12 @@
             stockError = "We couldn't check availability. Please try again.";
         }
         finally { isAdding = false; }
-        if (added) await OnClose.InvokeAsync();
+        if (added)
+        {
+            await OnClose.InvokeAsync();
+            // Publish after closing so removing this offcanvas cannot hide the success notice.
+            Feedback.ShowBagAdded();
+        }
     }
 
     // Keep decimal weights in numeric order independently of the browser's culture.

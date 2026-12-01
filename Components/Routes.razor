@@ -1,4 +1,4 @@
-﻿@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
 @using PetShopApp.Components.Shared
 
 @* Restore the account before creating pages that depend on AuthService. *@
@@ -12,9 +12,7 @@
                     @if (authenticationState.User.Identity?.IsAuthenticated == true)
                     {
                         <div class="container py-5">
-                            <p role="alert">
-                                You don't have permission to view this page.
-                            </p>
+                            <InventoryFeedback Message="You don't have permission to view this page." IsError="true" />
                             <a href="/" class="btn btn-dark">Back to home</a>
                         </div>
                     }

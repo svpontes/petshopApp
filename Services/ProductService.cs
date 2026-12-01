@@ -11,11 +11,11 @@ public sealed class ProductService(
     IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {
     /// <summary>
-    /// Lists all products or products linked to the selected category.
-    /// A null category ID includes products without an assigned category.
+    /// Lists products matching both the optional category and animal filters.
+    /// An empty animal filter and null category include the complete catalog.
     /// </summary>
     public async Task<List<Product>> GetCatalogProductsAsync(
-        int? categoryId = null)
+        int? categoryId = null, string? animalTypeName = null)
     {
         await using var db =
             await dbContextFactory.CreateDbContextAsync();
@@ -23,6 +23,7 @@ public sealed class ProductService(
         // Load related data before disposing the database context.
         IQueryable<Product> query = db.Products
             .AsNoTracking()
+            .Include(product => product.AnimalType)
             .Include(product => product.ProductCategory)
             .Include(product => product.Variants);
 
@@ -33,10 +34,26 @@ public sealed class ProductService(
                 product.CategoryId == selectedCategoryId);
         }
 
+        // Use the animal relationship, so misleading product names cannot affect classification.
+        if (!string.IsNullOrWhiteSpace(animalTypeName))
+        {
+            var normalizedAnimal = animalTypeName.Trim().ToUpperInvariant();
+            query = query.Where(product => product.AnimalType.Name.Trim().ToUpper() == normalizedAnimal);
+        }
+
         // Keep the result order consistent, including duplicate names.
         return await query
             .OrderBy(product => product.Name)
             .ThenBy(product => product.Id)
+            .ToListAsync();
+    }
+
+    /// <summary>Lists saved animal types for catalog filters on desktop and mobile.</summary>
+    public async Task<List<AnimalType>> GetAnimalTypesAsync()
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        return await db.AnimalTypes.AsNoTracking()
+            .OrderBy(animal => animal.Name).ThenBy(animal => animal.Id)
             .ToListAsync();
     }
 
