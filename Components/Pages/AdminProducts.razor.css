@@ -29,3 +29,151 @@
 .product-delete-actions .btn:hover { background: rgb(255 255 255 / 14%); }
 .product-delete-dialog .dialog-close { position: absolute; top: 6px; right: 10px; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: #fff; font-size: 24px; }
 .product-delete-dialog button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* Keep creation available while browsing products near the end of the inventory. */
+.product-inventory-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding: 16px 0;
+    background: #fff;
+    border-bottom: 1px solid #e9ecef;
+}
+
+/* The native top layer escapes page containers and supplies the focus boundary. */
+.product-editor-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(1120px, calc(100vw - 32px));
+    max-width: none;
+    max-height: calc(100dvh - 32px);
+    height: fit-content;
+    margin: auto;
+    padding: 0;
+    overflow: visible;
+    border: 1px solid #e3e6eb;
+    border-radius: 14px;
+    background: #fff;
+    color: #212529;
+    box-shadow: 0 24px 80px rgb(0 0 0 / 25%);
+}
+
+/* Leave the browser's closed-dialog display rule intact. */
+.product-editor-dialog[open] { display: flex; flex-direction: column; }
+.product-editor-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+
+.product-editor-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 20px 24px;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.product-editor-header h3 { margin: 0; color: #212529; font-size: 1.4rem; font-weight: 700; }
+.product-editor-header p { margin: 6px 0 0; color: #6c757d; font-size: .9rem; }
+
+.product-editor-close {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid #e3e6eb;
+    border-radius: 8px;
+    background: #fff;
+    color: #495057;
+    font: inherit;
+    font-size: 26px;
+    line-height: 1;
+}
+
+.product-editor-close:hover { background: #f1f3f5; }
+.product-editor-close:disabled { opacity: .5; cursor: wait; }
+
+/* Only the editor body scrolls; the title, close control and actions stay visible. */
+.product-editor-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 24px;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.product-editor-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.product-editor-body ::deep .form-control,
+.product-editor-body ::deep .form-select {
+    border-color: #ced4da;
+    border-radius: 7px !important;
+    background-color: #fff;
+    color: #212529;
+}
+.product-editor-body ::deep .invalid { border-color: #b02a37; }
+.product-editor-body ::deep textarea { min-height: 80px; resize: vertical; }
+
+.product-editor-footer {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 16px 24px;
+    border-top: 1px solid #e9ecef;
+}
+.product-editor-footer .btn { min-width: 140px; padding: 10px 20px; border-radius: 7px; }
+
+/* A native dialog must own its notices so the browser backdrop cannot cover them. */
+.product-editor-notice-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    pointer-events: none;
+}
+.product-editor-notice {
+    position: relative;
+    box-sizing: border-box;
+    width: min(520px, 100%);
+    max-height: calc(100dvh - 64px);
+    overflow: auto;
+    padding: 28px 36px 22px;
+    border-radius: 16px;
+    background: var(--feedback-background, #e51b2b);
+    color: #fff;
+    box-shadow: 0 10px 32px rgb(0 0 0 / 22%);
+    text-align: center;
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+}
+.product-editor-notice strong { display: block; margin-bottom: 5px; font-size: 1.3rem; }
+.product-editor-notice p { margin: 0; font-size: 1.1rem; }
+.product-editor-notice-close {
+    position: absolute;
+    top: 6px;
+    right: 10px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-size: 24px;
+}
+.product-editor-close:focus-visible,
+.product-editor-footer .btn:focus-visible { outline: 3px solid #212529; outline-offset: 3px; }
+.product-editor-notice-close:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+@media (max-width: 575.98px) {
+    .product-inventory-toolbar h2 { font-size: 1.3rem; }
+    .product-editor-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+    .product-editor-header, .product-editor-body { padding: 16px; }
+    .product-editor-footer { padding: 12px 16px; gap: 8px; }
+    .product-editor-footer .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
+    .product-editor-notice-layer { padding: 20px; }
+}
