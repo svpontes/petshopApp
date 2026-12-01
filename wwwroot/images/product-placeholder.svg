@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480">
+  <!-- A local fallback keeps unavailable product photos readable without external resources. -->
+  <rect width="480" height="480" fill="#f8f9fa"/>
+  <g fill="none" stroke="#6c757d" stroke-width="7" stroke-linejoin="round">
+    <path d="M150 160 240 115 330 160 330 270 240 315 150 270Z"/>
+    <path d="m150 160 90 45 90-45M240 205v110M195 138l90 45"/>
+  </g>
+  <text x="240" y="375" fill="#495057" font-family="Arial, sans-serif" font-size="25" text-anchor="middle">Image unavailable</text>
+</svg>
