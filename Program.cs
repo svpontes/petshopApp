@@ -9,6 +9,8 @@ using PetShopApp.Models;
 using PetShopApp.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+// Share notification state within the current Blazor circuit.
+builder.Services.AddScoped<PetShopApp.Services.AppFeedbackService>();
 
 // Register interactive Razor components.
 builder.Services.AddRazorComponents()

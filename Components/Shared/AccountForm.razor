@@ -8,7 +8,7 @@
     @ChildContent
     @if (!string.IsNullOrEmpty(errorMessage))
     {
-        <p class="text-danger mt-2" role="alert">@errorMessage</p>
+        <InventoryFeedback Message="@errorMessage" IsError="true" OnDismiss="() => errorMessage = string.Empty" />
     }
 </form>
 

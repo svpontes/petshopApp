@@ -443,6 +443,7 @@ public sealed class OrderServiceTests
                 .AddEntityFrameworkStores<ApplicationDbContext>();
             services.AddScoped<AuthService>();
             services.AddScoped<OrderService>();
+            services.AddScoped<AppFeedbackService>();
             provider = services.BuildServiceProvider();
         }
 

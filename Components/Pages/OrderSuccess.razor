@@ -19,9 +19,7 @@
             }
             else if (loadFailed)
             {
-                <div class="alert alert-danger" role="alert">
-                    Your order could not be loaded. Please try again.
-                </div>
+                <InventoryFeedback @key="loadVersion" Message="Your order could not be loaded. Please try again." IsError="true" />
             }
             else if (order is null)
             {

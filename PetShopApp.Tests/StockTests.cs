@@ -327,6 +327,7 @@ public sealed class StockTests
             services.AddScoped<OrderService>();
             services.AddScoped<ProductService>();
             services.AddScoped<CartService>();
+            services.AddScoped<AppFeedbackService>();
             Provider = services.BuildServiceProvider();
         }
         public ApplicationDbContext NewContext() => new(options);

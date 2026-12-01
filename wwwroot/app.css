@@ -1,6 +1,8 @@
 :root {
   /* Color palette */
   --primary-color: #ea2030;
+  /* White notification text retains sufficient contrast on this brand red. */
+  --feedback-background: #e51b2b;
   --bg-color: #fefefe;
   --title-color: #363435;
   --paragraph-color: #747474;
@@ -500,3 +502,26 @@ h1:focus {
     background-color: #f8f9fa;
     font-size: 1.5rem;
 }
+/* Framework failures follow the same centered notification layout. Blazor controls display. */
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1200;
+    box-sizing: border-box;
+    width: min(520px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    padding: 30px 36px 20px;
+    border-radius: 16px;
+    background: var(--feedback-background);
+    color: #fff;
+    text-align: center;
+    box-shadow: 0 10px 32px rgb(0 0 0 / 18%);
+}
+#blazor-error-ui strong { display: block; font-size: 1.4rem; margin-bottom: 6px; }
+#blazor-error-ui .reload { display: inline-block; margin-top: 12px; padding: 8px 24px; border: 3px solid #fff; border-radius: 14px; color: #fff; text-decoration: none; }
+#blazor-error-ui .dismiss { position: absolute; top: 6px; right: 10px; width: 32px; height: 32px; border: 0; background: transparent; color: #fff; font-size: 24px; cursor: pointer; }
+#blazor-error-ui a:focus-visible, #blazor-error-ui button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }

@@ -73,9 +73,7 @@
                 @* Display authentication errors without leaving the form. *@
                 @if (!string.IsNullOrEmpty(errorMessage))
                 {
-                    <div class="login-feedback" role="alert">
-                        @errorMessage
-                    </div>
+                    <InventoryFeedback Message="@errorMessage" IsError="true" OnDismiss="() => Error = null" />
                 }
 
                 <button type="submit"

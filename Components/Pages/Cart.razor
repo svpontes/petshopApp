@@ -20,14 +20,9 @@
         Your Shopping Bag
     </h2>
 
-    @if (!string.IsNullOrEmpty(CartService.LastError))
-    {
-        <div class="alert alert-warning rounded-0" role="alert">@CartService.LastError</div>
-    }
-    @if (!string.IsNullOrEmpty(stockError))
-    {
-        <div class="alert alert-warning rounded-0" role="alert">@stockError</div>
-    }
+    @* Combine stock warnings into one centered notice instead of overlapping alerts. *@
+    <InventoryFeedback Message="@(!string.IsNullOrEmpty(stockError) ? stockError : CartService.LastError)"
+                       IsError="true" OnDismiss="DismissCartFeedback" />
 
     @if (CartService.CartItems.Any())
     {
@@ -180,6 +175,12 @@
 @code {
     private bool isChecking;
     private string stockError = "";
+    // Reset only the notice so a repeated operation can report the same problem again.
+    private void DismissCartFeedback()
+    {
+        stockError = "";
+        CartService.ClearError();
+    }
     /// <summary>
     /// Updates the quantity of a cart item.
     /// Change can be +1 or -1.

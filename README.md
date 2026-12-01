@@ -1,128 +1,271 @@
-# PetShopApp
+# PetShopApp - Pet Love Care
 
-A pet products e-commerce web application developed collaboratively for the team members CSE499 course.
+PetShopApp is a pet products store built by the CSE499 team with Blazor Interactive
+Server, ASP.NET Core Identity, Entity Framework Core and SQLite.
 
-The team will build the application together from scratch. This document will be updated as we set up the development environment and implement the application.
+The course demonstration runs locally. The repository and video are the delivery
+links; the GitHub Pages site contains documentation and the team workflow animation.
 
-## Step 1: Install .NET SDK 10.0.402
+## Features
 
-All team members must install **.NET SDK 10.0.402** so that everyone uses the same development tools version.
+| Area | Implemented behavior |
+| --- | --- |
+| Catalog | Browse products by animal type and category, open product details and use Quick View. |
+| Shopping bag | Select options, add products, change quantities and remove items within stock limits. |
+| Customer accounts | Register with password confirmation, sign in, sign out, edit a profile and view owned orders. |
+| Checkout | Review current prices, enter delivery details and save an order with purchase-time item snapshots. |
+| Administration | Manage products, priced variants, stock and categories; review orders and update fulfillment status. |
+| Additional functionality | Buy Again uses the selected historical option and quantity with current prices and stock checks. |
 
-### Download
+Order creation records a purchase request. Payment processing and email delivery
+are outside this demonstration's implemented scope.
 
-[Download .NET SDK 10.0.402 Official Windows x64 Installer](https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/sdk-10.0.402-windows-x64-installer)
+## Prerequisites
 
-This installer is for Windows computers with an x64 processor. If you use Windows ARM64, macOS, or Linux, let the team know so we can identify the appropriate installer for the same SDK version.
+- Git.
+- .NET **SDK 10.0.402**, selected by `global.json` with roll-forward disabled.
+- A browser. VS Code with C# Dev Kit is optional for running the project.
 
-Install the **SDK**, not just the Runtime. The SDK includes the tools needed to develop, build, and run the application.
+Install the SDK from the [official .NET download page](https://dotnet.microsoft.com/en-us/download/dotnet/10.0).
+Choose the installer matching your operating system and processor. The SDK includes
+the runtime; installing only the runtime does not provide the build tools.
 
-### Installation and verification
+The commands below use PowerShell and must run from the repository root.
+Use the shell equivalent of environment-variable assignments on macOS or Linux.
 
-1. Download and run the installer.
-2. Complete the installation.
-3. Open a new terminal in VS Code or PowerShell.
-4. Run:
+## 1. Clone the repository
 
-dotnet --list-sdks
+Choose a parent folder that does not already contain a `petshop-team` directory:
 
-The list should include a line similar to:
+```powershell
+# Download the repository, then enter its root folder.
+git clone https://github.com/svpontes/petshopApp.git petshop-team
+if ($LASTEXITCODE -ne 0) { throw "Clone failed; choose a new destination folder." }
+Set-Location .\petshop-team
 
-10.0.402 [C:\Program Files\dotnet\sdk]
-
-To check the SDK version selected in the current folder, run:
-
+# Confirm the SDK selected by global.json.
 dotnet --version
+```
 
-The expected result should be: 10.0.402
+The expected SDK version is `10.0.402`. Existing contributors should open their
+current checkout and preserve pending work before updating it.
 
-If other SDK versions are installed, this last command may display a different version. Later, the project's `global.json` file will pin the SDK version to 10.0.402.
+## 2. Restore and build
 
-If version 10.0.402 already appears in `dotnet --list-sdks`, you do not need to reinstall it.
+```powershell
+& {
+    # Restore the application, test project and local EF Core tool.
+    dotnet restore .\PetShopApp.slnx -m:1
+    if ($LASTEXITCODE -ne 0) { throw "Dependency restore failed." }
 
-> IMPORTANT: Cloning the repository does not install the SDK automatically. Each team member must install it once on their computer.
+    dotnet tool restore
+    if ($LASTEXITCODE -ne 0) { throw "Tool restore failed." }
 
-## Step 2 — Clone the repository
+    # Compile both projects using the same configuration as CI.
+    dotnet build .\PetShopApp.slnx --configuration Release --no-restore -m:1 -p:UseSharedCompilation=false
+    if ($LASTEXITCODE -ne 0) { throw "Build failed." }
+}
+```
 
-Cloning creates a local copy of the team's repository on your computer.
+The local `dotnet-tools.json` manifest pins `dotnet-ef` to `10.0.14`.
+No global EF Core tool installation is required.
 
-### Check Git
+## 3. Select and initialize the local database
 
-Open a terminal in VS Code or PowerShell and run:
+Use these settings in the same terminal that will start the application:
 
-git --version
+```powershell
+& {
+    # Use development settings and an explicit database inside this checkout.
+    $env:ASPNETCORE_ENVIRONMENT = "Development"
+    $env:DOTNET_ENVIRONMENT = "Development"
+    $demoDatabasePath = Join-Path (Get-Location).Path "petshop.dev.db"
+    $env:ConnectionStrings__PetShopDatabase = "Data Source=$demoDatabasePath"
 
-If the command is not recognized, install Git from [the official Git website](https://git-scm.com/downloads), then open a new terminal and try again.
+    # Apply all committed migrations using the Release build.
+    dotnet tool run dotnet-ef database update --project .\PetShopApp.csproj --context ApplicationDbContext --connection "$env:ConnectionStrings__PetShopDatabase" --configuration Release --no-build
+    if ($LASTEXITCODE -ne 0) { throw "Database initialization failed." }
+}
+```
 
-### Clone and open the project folder
+This creates a new SQLite database when the file does not exist and upgrades an
+existing one through the committed migrations. Normal application startup also
+checks migrations, initializes Identity roles and seeds the initial catalog.
 
-1. Choose a folder where you want to keep the project. Each team member may use a different local location.
-2. Open a terminal in that folder.
-3. Run:
-   `git clone https://github.com/svpontes/petshopApp.git petshop-team cd petshop-team`  
-   Git creates the `petshop-team` folder automatically. If the repository is private, sign in with your GitHub account when prompted; the repository owner must first grant you access.
+The default development database is `petshop.dev.db`; its database, WAL and SHM
+files are excluded by `.gitignore`. The selected environment variables last only
+for that terminal session. Repeat this section's assignments when opening a new
+terminal or intentionally selecting a different database.
 
-4. Open VS Code and select **File > Open Folder**, then choose `petshop-team`. Alternatively, if the `code` command is available, run:
+## 4. Start the application
 
-code .
+After a successful build, start the application in the terminal configured above:
 
-### Verify the repository connection
+```powershell
+# Use the compiled Release application and a predictable local address.
+dotnet run --project .\PetShopApp.csproj --configuration Release --no-build --no-launch-profile --urls "http://localhost:5177"
+```
 
-Inside `petshop-team`, run:
+Keep the terminal running and open **http://localhost:5177**. The expected result
+is the Pet Love Care homepage. Stop the application with **Ctrl+C**.
 
-git remote -v
+The URL above is for local Development. The launch profile is disabled so that
+its environment settings and ports do not replace the explicit demonstration
+settings.
 
-Expected output:
+## 5. Create customer and administrator accounts
 
-origin <https://github.com/svpontes/petshopApp.git> (fetch)
-origin <https://github.com/svpontes/petshopApp.git> (push)
+There are no shared default passwords. Register demonstration accounts at
+**http://localhost:5177/register**.
 
-> If you have already cloned the repository into `petshop-team`, skip the cloning command and open your existing folder. Do not clone another copy inside it.
+Registration requires a name, a valid email address, matching passwords and a
+password with at least eight characters, an uppercase letter, a digit and a visible
+special character. Public registration always assigns the **Customer** role.
 
-## Install Tools
+For customer checks, create two different accounts so that cart and order
+ownership can be verified independently. Refresh preserves authentication;
+use **End session** or **LOGOUT** to explicitly sign out.
 
-BLAZOR
+To prepare a local administrator:
 
-### This is not necessary because blazor base is already installed
+1. Start the application normally and register a dedicated account, such as
+   `admin-local@example.test`, with a password you choose.
+2. Stop the application with **Ctrl+C**.
+3. Keep the same Development environment and SQLite connection, then run:
 
-Inside petshop-team, run
+```powershell
+# Grant Admin to the existing local account and exit without starting a server.
+dotnet run --project .\PetShopApp.csproj --configuration Release --no-build --no-launch-profile -- --grant-development-admin "admin-local@example.test"
+```
 
-dotnet new blazor --name PetShopApp --output . --framework net10.0 --interactivity Server --all-interactive --empty
+4. Start the application again using the command in section 4.
+5. Sign in again with that account, then open **/admin**.
 
-C# Dev Kit, vscode extension
+The grant command is performed once per chosen account/database, not on every
+administrator login. It requires an already registered account, initialized
+Identity roles and the **Development** environment.
 
-## Testing the application
+Identity uses role memberships in `AspNetUserRoles`. Changing only `Users.Role`
+does not grant access. Keep demonstration passwords in the private course
+submission when needed for assessment; passwords and local databases do not
+belong in commits.
 
-Inside `petshop-team`, run:
+## 6. Prepare products for the demonstration
 
-dotnet run --project .\PetShopApp.csproj
+A fresh database contains these initial products:
 
-type localhost:5016 in the webbrowser and press enter.
-ATTENTION: if port 5016 is used for another app in your pc the output will be an error. Please use another port. Go to folder properties/lauchSettings.json and change the port. "applicationUrl": "<http://localhost:5016>",
+| Product | Animal | Category | Regular unit price | Image |
+| --- | --- | --- | --- | --- |
+| Cat Food | Cat | Food | 34.99 | `/images/cat-food.jpg` |
+| Cat Collar | Cat | Accessories | 12.99 | `/images/cat-collar.jpg` |
 
-Expected result:
-A white page displaying "Hello World!"
+Both images are included in the repository. The menu also includes Dog, Cat,
+Horse, Rabbit, Bird, Sheep and Pig. A filter may correctly return no products
+until products have been assigned to that animal/category.
 
-## RUN THE APPLICATION
+Initial stock is **zero**. As the local administrator:
 
-From vscode terminal run:
-dotnet restore
-dotnet run --project .\PetShoppApp.csproj~
+1. Open **/admin/products**.
+2. Edit a sample product, enter a positive stock quantity and save.
+3. Optionally add priced variants with distinct labels, prices and stock
+   quantities to demonstrate option selection.
+4. Create additional products or categories as needed for the presentation.
 
-## **\*\***\*\*\*\***\*\***VERY IMPORTANT **\*\*\*\***\*\***\*\*\*\***
+Products with priced variants use each variant's stock. Products without priced
+variants, including same-price comma-separated options, share product stock.
+Adding to the bag does not reserve stock; successful order creation deducts it
+within the order transaction.
 
-## Team Development Workflow
+The active 10% promotion is applied by the application. Enter regular catalog
+prices rather than manually discounting them again.
 
-Watch the animation to understand how we develop features locally, test them, submit pull requests, and review changes before merging.
+Each checkout saves its delivery phone separately from the account profile.
+Changing that phone or a later catalog price does not rewrite a previous order.
 
-    ## Show README in a Browser and present the animation
-    # PRESS CTRL + click (Following Link)
+Data entered on another developer's computer is not included in a fresh clone.
+If you add images for the shared demonstration, commit the selected image files
+and use matching URL paths, including exact letter case. Personal databases and
+unrelated local uploads remain outside Git.
 
-<https://svpontes.github.io/petshopApp/>
+## 7. Run the automated tests
 
-    ## Show the ANIMATION
-    # PRESS CTRL + click (Following Link)
+Run after the successful Release build in section 2:
 
-[Watch the team workflow animation](https://svpontes.github.io/petshopApp/docs/petshop-workflow-animation.html)
+```powershell
+& {
+    # Run the existing suite without rebuilding, and retain a TRX report.
+    dotnet test .\PetShopApp.slnx --configuration Release --no-build --no-restore -m:1 --logger trx --results-directory TestResults
+    if ($LASTEXITCODE -ne 0) { throw "Tests failed." }
+}
+```
+
+Tests use isolated SQLite fixtures and do not require your demonstration account
+or personal database. Generated test results are excluded from Git.
+
+GitHub Actions runs the Release build and test suite for pull requests targeting
+`main` and pushes to `main`. See [CI instructions](docs/testing/continuous-integration.md)
+for required checks and TRX results.
+
+The [customer workflow record](docs/testing/core-workflow-results.md) distinguishes
+tester-reported manual checks from automated test evidence. Record the actual
+tested commit and results when completing verification.
+
+## Main routes
+
+| Route | Purpose | Access |
+| --- | --- | --- |
+| `/` | Store homepage | Public |
+| `/catalog` | Catalog and filters | Public |
+| `/register`, `/login` | Create or access an account | Public |
+| `/cart` | Shopping bag | Public; checkout requires authentication |
+| `/checkout` | Review and place an order | Signed-in account |
+| `/order-success/{id}` | Saved order confirmation | Order owner |
+| `/profile` | Profile and customer order history | Signed-in account |
+| `/admin`, `/admin/products`, `/admin/orders` | Administration | Admin |
+
+Administrators can advance orders through **Processing**, **Shipped** and
+**Delivered**. Customers see the saved status in their order history.
+
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| Required SDK is missing | Install SDK 10.0.402, reopen the terminal and run `dotnet --version` from the repository root. |
+| Port 5177 is already in use | Stop your previous application instance or use another port in `--urls`, then open that same port in the browser. |
+| Database is different from the one inspected | Check `ConnectionStrings__PetShopDatabase` in the terminal used to start the application. |
+| Administrator grant reports a missing account | Start normally, register that account, stop the app and grant access against the same database. |
+| Admin pages redirect away | Sign in again after granting the role; customer accounts do not have administrator access. |
+| Products show OUT OF STOCK | Enter positive product or variant stock in administration. |
+| A copied image does not appear | Check its committed path and letter case; rebuild and restart after adding static assets. |
+| Migration cannot acquire a lock | Stop other migration/application processes using that database and close pending DB Browser writes before investigating the migration error. |
+
+## Architecture and documentation
+
+| Folder | Responsibility |
+| --- | --- |
+| `Components/Layout`, `Components/Pages`, `Components/Shared` | Layout, routed pages and reusable UI components. |
+| `Model` | Products, variants, accounts and purchase snapshots. |
+| `Services` | Business rules, authorization checks and circuit-scoped application state. |
+| `Data`, `Migrations` | EF Core configuration, initialization and schema changes. |
+| `PetShopApp.Tests` | xUnit tests with isolated fixtures. |
+| `wwwroot` | Published styles, JavaScript and images. |
+
+- [Local Identity accounts and authorization](docs/security/identity-local-accounts.md)
+- [Product administration](docs/security/product-administration.md)
+- [Category administration](docs/security/category-administration.md)
+- [Stock rules](docs/security/product-stock.md)
+- [Order persistence](docs/data/order-persistence.md)
+- [Order service tests](docs/testing/order-service.md)
+- [Checkout verification](docs/testing/checkout-price-review.md)
+- [Saved variant price editing](docs/security/product-variant-pricing.md)
+
+## Team workflow
+
+Use feature branches, review the intended files, run the relevant checks and submit
+a pull request for peer review before merging to `main`.
+
+[Watch the team workflow animation](https://svpontes.github.io/petshopApp/docs/petshop-workflow-animation.html).
+This is a static documentation page; it does not run the ASP.NET Core store.
 
 ## Team Favorite Quotes
 
@@ -144,46 +287,3 @@ Sergio Pontes
 Steven Kemendics
 
 "... You call me a misanthrope, Because I avoid the company of others. You are mistaken, I love them. But in order not to hate people, I must refrain from their presents." (Casper David Friedrich)
-
-
-### Restore dependencies and local tools
-
-From the repository root, run:
-
-```powershell
-dotnet restore .\PetShopApp.csproj
-dotnet tool restore
-dotnet tool run dotnet-ef --version
-```
-
-The last command should display `10.0.14`. Run these commands after cloning
-the repository or when package references or the tool manifest change.
-
-
-### Set up the local SQLite database
-
-After restoring the NuGet packages and local .NET tools, run these commands
-from the project folder in PowerShell:
-
-```powershell
-$env:ASPNETCORE_ENVIRONMENT = "Development"
-$env:DOTNET_ENVIRONMENT = "Development"
-
-dotnet tool run dotnet-ef database update --project .\PetShopApp.csproj --context ApplicationDbContext
-```
-
-Run this command after cloning the repository and whenever you pull new
-migrations. It creates or updates your local `petshop.dev.db` and adds the
-initial catalog options: Dog, Cat, Food, Accessories, and Toys.
-
-Keep the local database and its auxiliary files out of Git. Test accounts
-and products created on one developer's machine are not shared with the team.
-
-To test product management, sign in with a local account that has the `Admin`
-role and select **Manage Products** from the admin dashboard. New accounts
-created through the registration page have the `Customer` role by default.
-## Local accounts and authorization
-
-See [Local Identity accounts and authorization](docs/security/identity-local-accounts.md)
-for isolated database setup, development administrator access, authorization checks,
-and the required verification scenarios.

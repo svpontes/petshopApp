@@ -1,5 +1,6 @@
 @using PetShopApp.Models
 @using PetShopApp.Services
+@using PetShopApp.Components.Shared
 @inject CustomerOrderHistoryService OrderHistoryService
 @inject AuthService AuthService
 @inject ProductService ProductService
@@ -29,20 +30,11 @@ else
         </button>
     </div>
 
-    @if (!string.IsNullOrWhiteSpace(reorderMessage))
-    {
-        <div class="alert @(reorderFailed ? "alert-warning" : "alert-success") rounded-0"
-             role="status">
-            @reorderMessage
-
-            @if (!reorderFailed)
-            {
-                <a href="/cart" class="alert-link ms-2">
-                    VIEW BAG
-                </a>
-            }
-        </div>
-    }
+    @* Fixed viewport feedback stays visible when buying again from a long order history. *@
+    <InventoryFeedback @key="reorderFeedbackVersion" Message="@reorderMessage"
+                       Title="@(reorderFailed ? "Please review" : "Added to your bag!")"
+                       IsError="@reorderFailed" OnDismiss="DismissReorderFeedback"
+                       ActionHref="@(reorderFailed ? null : "/cart")" ActionText="View Bag" />
 
     @if (isLoading)
     {
@@ -52,9 +44,7 @@ else
     }
     else if (!string.IsNullOrEmpty(errorMessage))
     {
-        <div class="alert alert-danger rounded-0" role="alert">
-            @errorMessage
-        </div>
+        <InventoryFeedback @key="historyLoadVersion" Message="@errorMessage" IsError="true" />
     }
     else if (orders.Count == 0)
     {
@@ -197,6 +187,15 @@ else
     private bool isReordering;
     private bool reorderFailed;
     private string reorderMessage = "";
+    private int reorderFeedbackVersion;
+    private int historyLoadVersion;
+
+    /// <summary>Closes only the feedback, preserving the cart and the current scroll position.</summary>
+    private void DismissReorderFeedback()
+    {
+        reorderMessage = "";
+        reorderFailed = false;
+    }
 
     protected override Task OnInitializedAsync()
     {
@@ -209,6 +208,7 @@ else
             return;
 
         orders.Clear();
+        historyLoadVersion++;
         failedImageUrls.Clear();
 
         errorMessage = "";
@@ -245,6 +245,8 @@ else
         isReordering = true;
         reorderFailed = true;
         reorderMessage = "";
+        // Recreate the live notice so repeating the same purchase still produces fresh feedback.
+        reorderFeedbackVersion++;
 
         try
         {

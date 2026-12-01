@@ -12,6 +12,108 @@ namespace PetShopApp.Tests;
 /// </summary>
 public sealed class ProductServiceTests
 {
+    /// <summary>Animal lookup options are available even when no product is assigned to them.</summary>
+    [Fact]
+    public async Task GetAnimalTypesAsync_ReturnsSavedTypesAlphabetically()
+    {
+        await using var database = await TestDatabase.CreateAsync(seedProducts: false);
+        Assert.Equal(new[] { "Cat", "Dog" },
+            (await database.Service.GetAnimalTypesAsync()).Select(animal => animal.Name));
+    }
+
+    /// <summary>Header slugs match the saved animal relationship across letter case and outer spaces.</summary>
+    [Theory]
+    [InlineData("dog", 1, "Alpha Food|Delta Unassigned")]
+    [InlineData("cat", 2, "Beta Collar|Gamma Food")]
+    [InlineData(" DOG ", 1, "Alpha Food|Delta Unassigned")]
+    [InlineData("cAt", 2, "Beta Collar|Gamma Food")]
+    public async Task GetCatalogProductsAsync_FiltersByAnimal(string animal, int animalId, string names)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var products = await database.Service.GetCatalogProductsAsync(animalTypeName: animal);
+        Assert.Equal(names.Split('|'), products.Select(product => product.Name));
+        Assert.All(products, product =>
+        {
+            Assert.Equal(animalId, product.AnimalTypeId);
+            Assert.Equal(animalId, product.AnimalType.Id);
+        });
+    }
+
+    /// <summary>Category selection narrows the chosen animal; an empty intersection stays empty.</summary>
+    [Theory]
+    [InlineData("dog", 1, "Alpha Food")]
+    [InlineData("cat", 1, "Gamma Food")]
+    [InlineData("cat", 2, "Beta Collar")]
+    [InlineData("dog", 2, "")]
+    public async Task GetCatalogProductsAsync_CombinesAnimalAndCategory(string animal, int category, string expected)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var products = await database.Service.GetCatalogProductsAsync(category, animal);
+        Assert.Equal(expected.Split('|', StringSplitOptions.RemoveEmptyEntries), products.Select(product => product.Name));
+    }
+
+    /// <summary>An unknown animal must not silently display products for other animals.</summary>
+    [Fact]
+    public async Task GetCatalogProductsAsync_UnknownAnimalReturnsNoProducts()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        Assert.Empty(await database.Service.GetCatalogProductsAsync(animalTypeName: "unicorn"));
+    }
+
+    /// <summary>Clearing the animal dropdown restores the complete catalog.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task GetCatalogProductsAsync_EmptyAnimalIncludesAllTypes(string animal)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        Assert.Equal(4, (await database.Service.GetCatalogProductsAsync(animalTypeName: animal)).Count);
+    }
+
+    /// <summary>Product titles cannot reclassify an item that belongs to a different animal.</summary>
+    [Fact]
+    public async Task GetCatalogProductsAsync_UsesAnimalRelationshipInsteadOfProductName()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using (var db = database.Factory.CreateDbContext())
+        {
+            var collar = await db.Products.SingleAsync(product => product.Name == "Beta Collar");
+            collar.Name = "Dog branded collar";
+            await db.SaveChangesAsync();
+        }
+        Assert.DoesNotContain(await database.Service.GetCatalogProductsAsync(animalTypeName: "dog"),
+            product => product.Name == "Dog branded collar");
+        Assert.Contains(await database.Service.GetCatalogProductsAsync(animalTypeName: "cat"),
+            product => product.Name == "Dog branded collar");
+    }
+
+    /// <summary>Completing menu lookups is repeatable and preserves existing IDs and catalog rows.</summary>
+    [Fact]
+    public async Task ProductSeeder_CompletesMissingAnimalsWithoutReplacingExistingData()
+    {
+        await using var database = await TestDatabase.CreateAsync(useMigrations: true);
+        await using var db = database.Factory.CreateDbContext();
+        db.AnimalTypes.AddRange(new AnimalType { Id = 30, Name = "Horse" },
+            new AnimalType { Id = 50, Name = "Ferret" });
+        await db.SaveChangesAsync();
+
+        await ProductSeeder.SeedAsync(db);
+        await ProductSeeder.SeedAsync(db);
+
+        var animals = await db.AnimalTypes.AsNoTracking().ToListAsync();
+        Assert.Equal(8, animals.Count);
+        Assert.Equal(1, animals.Single(animal => animal.Name == "Dog").Id);
+        Assert.Equal(2, animals.Single(animal => animal.Name == "Cat").Id);
+        Assert.Equal(30, animals.Single(animal => animal.Name == "Horse").Id);
+        Assert.Equal(50, animals.Single(animal => animal.Name == "Ferret").Id);
+        Assert.Equal(new[] { "Bird", "Cat", "Dog", "Ferret", "Horse", "Pig", "Rabbit", "Sheep" },
+            animals.Select(animal => animal.Name).OrderBy(name => name));
+        Assert.Equal(new[] { "Alpha Food", "Beta Collar", "Delta Unassigned", "Gamma Food" },
+            (await database.Service.GetCatalogProductsAsync()).Select(product => product.Name));
+        Assert.Equal(10m, (await db.Products.SingleAsync(product => product.Name == "Alpha Food")).Price);
+        Assert.Equal(2, await db.ProductVariants.CountAsync());
+    }
+
     [Fact]
     public async Task GetCategoriesAsync_ReturnsAlphabeticalCategories()
     {
@@ -128,14 +230,15 @@ public sealed class ProductServiceTests
             Service = new ProductService(Factory);
         }
 
-        public static async Task<TestDatabase> CreateAsync(bool seedProducts = true)
+        public static async Task<TestDatabase> CreateAsync(bool seedProducts = true, bool useMigrations = false)
         {
             var connection = new SqliteConnection("Data Source=:memory:");
             await connection.OpenAsync();
             var database = new TestDatabase(connection);
 
             await using var db = database.Factory.CreateDbContext();
-            await db.Database.EnsureCreatedAsync();
+            if (useMigrations) await db.Database.MigrateAsync();
+            else await db.Database.EnsureCreatedAsync();
 
             if (seedProducts)
             {

@@ -12,18 +12,16 @@ namespace PetShopApp.Data
         {
             await context.Database.MigrateAsync();
 
-            if (!await context.AnimalTypes.AnyAsync())
-            {
-                context.AnimalTypes.AddRange(
-                    new AnimalType { Name = "Dog" },
-                    new AnimalType { Name = "Cat" },
-                    new AnimalType { Name = "Horse" },
-                    new AnimalType { Name = "Rabbit" },
-                    new AnimalType { Name = "Bird" },
-                    new AnimalType { Name = "Sheep" },
-                    new AnimalType { Name = "Pig" }
-                );
+            // Migrations already seed Dog and Cat; add only missing menu animals on existing databases.
+            var existingAnimals = (await context.AnimalTypes.Select(animal => animal.Name).ToListAsync())
+                .Select(name => name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var missingAnimals = new[] { "Dog", "Cat", "Horse", "Rabbit", "Bird", "Sheep", "Pig" }
+                .Where(name => !existingAnimals.Contains(name))
+                .Select(name => new AnimalType { Name = name }).ToArray();
 
+            if (missingAnimals.Length > 0)
+            {
+                context.AnimalTypes.AddRange(missingAnimals);
                 await context.SaveChangesAsync();
             }
 
@@ -41,10 +39,10 @@ namespace PetShopApp.Data
             if (!await context.Products.AnyAsync())
             {
                 var dog = await context.AnimalTypes
-                    .FirstAsync(a => a.Name == "Dog");
+                    .FirstAsync(a => a.Name.Trim().ToUpper() == "DOG");
 
                 var cat = await context.AnimalTypes
-                    .FirstAsync(a => a.Name == "Cat");
+                    .FirstAsync(a => a.Name.Trim().ToUpper() == "CAT");
 
                 var food = await context.Categories
                     .FirstAsync(c => c.Name == "Food");
