@@ -140,10 +140,10 @@
             @foreach (var product in products)
             {
                 <div @key="product.Id" class="col-12 col-md-6 col-lg-4">
-                    <div class="card h-100 border-0 shadow-sm">
+                    <div class="card product-card product-surface h-100 border-0">
                         @* Navigation link to the full product detail page *@
                         <a href="/product/@product.Id" class="text-decoration-none text-dark">
-                            <div class="p-4 text-center" style="background-color:#f8f9fa;">
+                            <div class="product-card-image product-surface-image p-4 text-center">
                                 <img src="@GetImageUrl(product.ImageUrl)"
                                      alt="@product.Name"
                                      class="img-fluid"

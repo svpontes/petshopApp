@@ -117,7 +117,7 @@
                     <h4 class="h5 mb-0 text-uppercase fw-bold" style="letter-spacing: 1px;">Order Summary</h4>
                 </div>
                 
-                <div class="card p-4 bg-white border border-secondary-subtle rounded-0 shadow-sm sticky-top" style="top: 100px; z-index: 1000;">
+                <div class="card product-surface p-4 border-0 rounded-0 sticky-top" style="top: 100px; z-index: 1000;">
                     <h4 class="fw-bold mb-4">Order Summary</h4>
 
                     @if (isLoadingQuote)
@@ -133,8 +133,8 @@
 
                     @foreach (var item in SummaryItems)
                     {
-                        <div class="d-flex align-items-center mb-3 border-bottom pb-3">
-                            <div class="me-3" style="width: 60px; height: 60px; background-color: #fff;">
+                        <div class="product-surface d-flex align-items-center mb-3 p-3">
+                            <div class="product-surface-image me-3 flex-shrink-0" style="width: 60px; height: 60px;">
                                 <img src="@GetImageUrl(item.ImageUrl)" alt="@item.ProductName"
                                      onerror="this.onerror=null;this.src='/images/placeholder.png';"
                                     class="img-fluid" style="object-fit: cover; width: 100%; height: 100%;" />

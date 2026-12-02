@@ -11,6 +11,9 @@ SQLite file is **`petshop-identity-authorization-test.db`** inside your checkout
 (for example, `E:\petshop-team\petshop-identity-authorization-test.db`). The port
 selects the application address; the connection string selects the database.
 
+For the shared demonstration version, local database setup and team recording
+instructions, see the [Clone and video guide](docs/delivery/clone-and-video-guide.md).
+
 ## Features
 
 | Area | Implemented behavior |
@@ -230,29 +233,58 @@ create an account or reset its password. Keep demonstration passwords in the pri
 submission when needed for assessment; passwords and local databases do not
 belong in commits.
 
-## 6. Prepare products for the demonstration
+## 6. Demonstrate the shared catalog
 
-After the first normal application startup, a fresh database contains these
-initial products:
+The first normal **Development** startup of an **empty product catalog** loads
+`Data/DemoCatalog/catalog.json`. This versioned manifest contains the public
+products, animal/category names, descriptions, regular prices, stock, CSV options,
+priced variants and optional gallery paths prepared by the team.
 
-| Product | Animal | Category | Regular unit price | Image |
-| --- | --- | --- | --- | --- |
-| Cat Food | Cat | Food | 34.99 | `/images/cat-food.jpg` |
-| Cat Collar | Cat | Accessories | 12.99 | `/images/cat-collar.jpg` |
+The manifest can contain **any nonzero number of products**. Product and variant
+counts follow the JSON; they are not hard-coded in C#. The earlier starter sample
+had 70 products and 22 variants, but a team export may replace it with a different
+catalog. Multiple products may legitimately use the same illustrative image.
 
-Both images are included in the repository. The menu also includes Dog, Cat,
-Horse, Rabbit, Bird, Sheep and Pig. A filter may correctly return no products
-until products have been assigned to that animal/category.
+Commit every referenced image under `wwwroot/images`, with the exact filename
+case. A fresh clone needs no SQL import, DB Browser installation or separate
+SQLite download. Startup applies migrations, loads the current manifest when the
+catalog is empty, and prepares Identity roles. Running only a schema migration
+does not insert the runtime sample.
 
-Initial stock is **zero**. As the local administrator:
+| Demonstration | Verification |
+| --- | --- |
+| Animal/category navigation and search | Results match the exported product relationships and text. |
+| Priced variants | Labels, regular prices and individual stock match the manifest. |
+| Shared-stock options | CSV options share one parent stock pool and regular price. |
+| Current promotion | A regular price of 15.99 becomes 14.39 after the existing 10% promotion. |
+| Main images and gallery | Every referenced file is included in Git and loads after a fresh build. |
+| Inventory administration | Register your own account, grant Admin as described above, and open `/admin/products`. |
 
-1. Open **http://localhost:5016/admin/products**, or use **Products** in the account menu.
-2. Edit a sample product, enter a positive stock quantity and save.
-3. Optionally add priced variants with distinct labels, prices and stock
-   quantities to demonstrate option selection.
-4. Create additional products or categories as needed for the presentation. Product
-   creation and editing use a centered white dialog; categories are managed on the
-   same administration page.
+Existing populated catalogs are **not augmented or reset**. Restarting preserves
+edited products, prices, stock, deleted variants, accounts and order history.
+If you already have products, keep your current database; test the fresh-clone
+experience using a new, separately named database in a separate terminal.
+There is no reset or automatic replacement of your local database.
+
+The empty-catalog check runs on each Development startup: intentionally deleting
+**every product** will cause the next Development start to seed the catalog again.
+Deleting only some demo products does not restore them on restart.
+Production/Staging do not opt into this dataset; their existing
+initialization behavior is unchanged.
+
+The seed creates no customer/admin passwords, customer orders, contact messages
+or Newsletter signups. Register local test accounts, place an order, send a
+contact message and join the Newsletter to populate those workflows normally.
+Products, prices and stock are fictional; the photos are illustrative, sometimes
+reused, and their credits/licenses must remain with the files.
+
+To share products entered in the local database, stop the application and use
+`--export-demo-catalog` as documented in the [catalog export guide](docs/data/demo-catalog.md#export-the-current-local-catalog).
+The exporter opens the selected database read-only and writes only public catalog
+fields. It verifies main/gallery files, corrects filename casing in the JSON,
+backs up an existing manifest outside Git and leaves database records unchanged.
+Rebuild after exporting so the assembly embeds the updated JSON. Review and commit
+the manifest and its referenced images; do not commit a local `.db` file.
 
 Products with priced variants use each variant's stock. Products without priced
 variants, including same-price comma-separated options, share product stock.

@@ -10,6 +10,9 @@
   --container-color: #f8f9fb;
   --border-color: #d7d7d8;
   --btn-color: #212429;
+  /* Shared product surfaces keep catalog, cart and order displays visually consistent. */
+  --product-surface-background: #fff;
+  --product-surface-shadow: 0 4px 18px rgb(0 0 0 / 12%);
   /* Font family */
   --body-font-family: 'Inter', sans-serif;
   /* Font weight */
@@ -473,6 +476,22 @@ h1:focus {
   }
 }
 
+/* Apply this class only to product and order surfaces, preserving other page themes. */
+.product-surface,
+.card.product-surface,
+.offcanvas.product-surface {
+    --bs-card-bg: var(--product-surface-background);
+    --bs-offcanvas-bg: var(--product-surface-background);
+    --bs-offcanvas-box-shadow: var(--product-surface-shadow);
+    background-color: var(--product-surface-background);
+    box-shadow: var(--product-surface-shadow);
+}
+
+/* Product image containers use the same white background as their surrounding cards. */
+.product-surface-image {
+    background-color: var(--product-surface-background);
+}
+
 /****PROMOTION CSS*******/
 .promotion-original-price {
     text-decoration-color: #c1121f;
@@ -486,7 +505,7 @@ h1:focus {
     flex-shrink: 0;
     border: 1px solid #dee2e6;
     border-radius: 4px;
-    background-color: #fff;
+    background-color: var(--product-surface-background);
 }
 
 .order-history-product-image {
@@ -499,7 +518,7 @@ h1:focus {
     display: grid;
     place-items: center;
     color: #6c757d;
-    background-color: #f8f9fa;
+    background-color: var(--product-surface-background);
     font-size: 1.5rem;
 }
 /* Framework failures follow the same centered notification layout. Blazor controls display. */

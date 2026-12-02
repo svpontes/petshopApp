@@ -50,7 +50,7 @@ else
             @* --- LEFT COLUMN: IMAGE GALLERY --- *@
             <div class="col-md-6 mb-4 mb-md-0">
                 @* Main Image Display Area *@
-                <div class="p-5 text-center rounded-3 border-0 mb-3" style="background-color: #f8f9fa;">
+                <div class="product-surface p-5 text-center rounded-3 border-0 mb-3">
                     <img src="@GetImageUrl(currentMainImageUrl)"
                          alt="@product.Name"
                          class="img-fluid"
@@ -68,8 +68,8 @@ else
                                 @onclick="() => ChangeMainImage(GetImageUrl(product.ImageUrl))">
                         <img src="@GetImageUrl(product.ImageUrl)"
                              alt="@($"Main view of {product.Name}")"
-                             class="img-thumbnail @(currentMainImageUrl == GetImageUrl(product.ImageUrl) ? "border-dark border-2" : "border-0")"
-                             style="cursor: pointer; background-color: #f8f9fa; aspect-ratio: 1/1; object-fit: contain;"
+                             class="img-thumbnail product-surface product-surface-image @(currentMainImageUrl == GetImageUrl(product.ImageUrl) ? "border-dark border-2" : "border-0")"
+                             style="cursor: pointer; aspect-ratio: 1/1; object-fit: contain;"
                              onerror="this.onerror=null;this.src='/images/product-placeholder.svg';" />
                         </button>
                     </div>
@@ -87,8 +87,8 @@ else
                                         @onclick="() => ChangeMainImage(safeImageUrl)">
                                 <img src="@safeImageUrl"
                                      alt="@($"Additional view of {product.Name}")"
-                                     class="img-thumbnail @(currentMainImageUrl == safeImageUrl ? "border-dark border-2" : "border-0")"
-                                     style="cursor: pointer; background-color: #f8f9fa; aspect-ratio: 1/1; object-fit: contain;"
+                                     class="img-thumbnail product-surface product-surface-image @(currentMainImageUrl == safeImageUrl ? "border-dark border-2" : "border-0")"
+                                     style="cursor: pointer; aspect-ratio: 1/1; object-fit: contain;"
                                      onerror="this.onerror=null;this.src='/images/product-placeholder.svg';" />
                                 </button>
                             </div>
@@ -197,8 +197,8 @@ else
             @* Review Submission Form (Restricted to Logged-in Users) *@
             @if (AuthService?.CurrentUser != null)
             {
-                <div class="card border-dark rounded-0 mb-5">
-                    <div class="card-body p-4 bg-light text-dark">
+                <div class="card product-surface border-0 rounded-0 mb-5">
+                    <div class="card-body p-4 text-dark">
                         <h6 class="fw-bold text-uppercase mb-3">Leave a review</h6>
                         <StarRating Rating="userRating" IsReadOnly="false" OnRatingChanged="((r) => userRating = (int)r)" Size="1.5" />
                         <textarea class="form-control mt-3 rounded-0 border-dark" @bind="userComment" rows="3" placeholder="Share your thoughts..."></textarea>

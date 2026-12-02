@@ -1,0 +1,10 @@
+/* Reuse the shared surface tokens for the catalog's isolated stylesheet. */
+.product-card {
+    background-color: var(--product-surface-background);
+    box-shadow: var(--product-surface-shadow);
+}
+
+/* Keep the image area white to match the rest of the product card. */
+.product-card-image {
+    background-color: var(--product-surface-background);
+}

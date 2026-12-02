@@ -6,14 +6,14 @@
 @inject AppFeedbackService Feedback
 
 @* Load current inventory when the panel opens; cart selections never reserve stock. *@
-<div class="offcanvas offcanvas-end @(Show ? "show" : "")" tabindex="-1"
+<div class="offcanvas offcanvas-end product-surface @(Show ? "show" : "")" tabindex="-1"
      aria-labelledby="quick-add-title"
-     style="visibility: @(Show ? "visible" : "hidden"); width: min(450px, 100vw); border-left: 1px solid #ddd;">
+     style="visibility: @(Show ? "visible" : "hidden"); width: min(450px, 100vw); border-left: 0;">
     <div class="offcanvas-header border-bottom">
         <h5 id="quick-add-title" class="fw-bold text-uppercase mb-0">Quick Add</h5>
         <button type="button" class="btn-close" aria-label="Close" @onclick="Close"></button>
     </div>
-    <div class="offcanvas-body">
+    <div class="offcanvas-body product-surface-image">
         @if (isLoading)
         {
             <p role="status">Loading product...</p>
@@ -28,11 +28,11 @@
             var carouselId = $"quick-add-carousel-{product.Id}";
             if (secondaryImages.Length == 0)
             {
-                <img src="@GetImageUrl(product.ImageUrl)" alt="@product.Name" class="img-fluid d-block mx-auto" />
+                <img src="@GetImageUrl(product.ImageUrl)" alt="@product.Name" class="product-surface img-fluid d-block mx-auto" />
             }
             else
             {
-                <div id="@carouselId" class="carousel slide quick-add-carousel">
+                <div id="@carouselId" class="product-surface product-surface-image carousel slide quick-add-carousel">
                     <div class="carousel-inner">
                         <div class="carousel-item active">
                             <img src="@GetImageUrl(product.ImageUrl)" alt="@product.Name" class="d-block w-100" />

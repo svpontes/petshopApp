@@ -120,7 +120,7 @@
                     @if (userOrders == null || !userOrders.Any())
                     {
                         @* Feedback for users with zero transactions *@
-                        <div class="p-5 border text-center bg-light">
+                        <div class="product-surface p-5 border-0 text-center">
                             <i class="bi bi-bag-x fs-1 text-muted d-block mb-3"></i>
                             <p class="text-muted">You haven't made any purchases yet.</p>
                             <a href="/catalog" class="btn btn-dark btn-sm rounded-0 px-4 mt-2">SHOP NOW</a>
@@ -131,7 +131,7 @@
                         @* Iterate through historical orders retrieved from the database *@
                         @foreach (var order in userOrders)
                         {
-                            <div class="card border-dark rounded-0 mb-4">
+                            <div class="card product-surface border-0 rounded-0 mb-4">
                                 <div class="card-header bg-white py-3 d-flex justify-content-between">
                                     <span class="fw-bold">ORDER #@order.Id.ToString("D5")</span>
                                     <span>Total: @order.TotalAmount.ToString("C")</span>
@@ -143,9 +143,9 @@
                                         @* Render each item contained within the serialized order snapshot *@
                                         @foreach (var item in order.OrderItems)
                                         {
-                                            <div class="d-flex align-items-center mt-3 pb-3 border-bottom">
+                                            <div class="product-surface d-flex align-items-center mt-3 p-3">
                                                 <img src="@item.ImageUrl" alt="@item.ProductName"
-                                                     style="width: 80px; height: 80px; object-fit: cover;" class="me-3"
+                                                     style="width: 80px; height: 80px; object-fit: cover;" class="product-surface-image me-3"
                                                      onerror="this.src='/images/placeholder.png';" />
 
                                                 <div class="flex-grow-1">

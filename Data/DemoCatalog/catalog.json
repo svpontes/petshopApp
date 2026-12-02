@@ -1,0 +1,406 @@
+[
+  {
+    "Animal": "Cat",
+    "Category": "Food",
+    "Name": "Cat Food",
+    "Description": "Food for adult cats.",
+    "MoreInformation": "",
+    "Price": 34.99,
+    "StockQuantity": 0,
+    "ImageUrl": "/images/cat-food.jpg",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Accessories",
+    "Name": "Cat Collar",
+    "Description": "A cool collar for your cat!",
+    "MoreInformation": "",
+    "Price": 12.99,
+    "StockQuantity": 0,
+    "ImageUrl": "/images/cat-collar.jpg",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Food",
+    "Name": "Primal Dog Dry Food",
+    "Description": "Primal Dog Dry Food. Excellent quality dry food for dogs. Primal Dog Dry Food. Excellent quality dry food for dogs. Primal Dog Dry Food. Excellent quality dry food for dogs.",
+    "MoreInformation": "",
+    "Price": 0.0,
+    "StockQuantity": 0,
+    "ImageUrl": "/images/imageF1.webp",
+    "AvailableOptionsRaw": "",
+    "Variants": [
+      {
+        "Label": "2.2lb",
+        "Price": 19.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "11lb",
+        "Price": 29.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "22lb",
+        "Price": 39.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "44lb",
+        "Price": 59.99,
+        "StockQuantity": 2
+      }
+    ],
+    "SecondaryImageUrlsRaw": "/images/imageB1.jpg\n/images/imageBf1.webp\n/images/imageBf2.webp\n/images/imageFm1.webp"
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Food",
+    "Name": "Dokas trainning bites",
+    "Description": "Dokas trainning bites, Dokas trainning bites,Dokas trainning bites, Dokas trainning bites.",
+    "MoreInformation": "",
+    "Price": 12.99,
+    "StockQuantity": 3,
+    "ImageUrl": "/images/dokas.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Food",
+    "Name": "NUTRA Complete dry dog food",
+    "Description": "NUTRA Complete dry dog food NUTRA Complete dry dog food NUTRA Complete dry dog food NUTRA Complete dry dog food",
+    "MoreInformation": "",
+    "Price": 0.0,
+    "StockQuantity": 0,
+    "ImageUrl": "/images/dog-01.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [
+      {
+        "Label": "2.2lb",
+        "Price": 21.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "11lb",
+        "Price": 19.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "22lb",
+        "Price": 29.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "44lb",
+        "Price": 39.99,
+        "StockQuantity": 3
+      }
+    ],
+    "SecondaryImageUrlsRaw": "/images/dog-2.png\n/images/dog-3.png"
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Accessories",
+    "Name": "Necklace Tear-resistant polyester\u2014highly robust and easy to clean",
+    "Description": "Tear-resistant polyester\u2014highly robust and easy to clean; simply wipe it down with a cloth.",
+    "MoreInformation": "Tear-resistant polyester\u2014highly robust and easy to clean; simply wipe it down with a cloth. This ingenious item features a practical safety latch (on sizes M, L, and L-XL) that allows the plastic buckle to be secured with a single touch. The fastener complements the collar, creating a harmonious look.",
+    "Price": 0.0,
+    "StockQuantity": 0,
+    "ImageUrl": "/images/colar1.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [
+      {
+        "Label": "Blue",
+        "Price": 19.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "Yellow",
+        "Price": 19.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "Green",
+        "Price": 19.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "Pink",
+        "Price": 19.99,
+        "StockQuantity": 2
+      }
+    ],
+    "SecondaryImageUrlsRaw": "/images/colar2.png\n/images/colar3.png\n/images/colar4.png"
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Accessories",
+    "Name": "Dog Grooming Vacuum \u0026 Pet Dog Brush",
+    "Description": "Dog Grooming Vacuum \u0026 Pet Grooming Kit with 1L Capacity Larger Pet Hair Dust Cup Dog Brush Vacuum for Pet Hair Vacuum Cleaner",
+    "MoreInformation": "",
+    "Price": 249.99,
+    "StockQuantity": 3,
+    "ImageUrl": "/images/vaccuum.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Accessories",
+    "Name": "Dog brush soft",
+    "Description": "Dog brush soft",
+    "MoreInformation": "",
+    "Price": 5.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/brush1.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": "/images/brush2.png"
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Care",
+    "Name": "Pernixol 420",
+    "Description": "Pernixol 420",
+    "MoreInformation": "",
+    "Price": 59.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/care3.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Care",
+    "Name": "Dog nails care",
+    "Description": "Dog nails care Dog nails care Dog nails care Dog nails care",
+    "MoreInformation": "",
+    "Price": 12.99,
+    "StockQuantity": 3,
+    "ImageUrl": "/images/care2.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Care",
+    "Name": "Shofur shampoo",
+    "Description": "Shofur shampoo Shofur shampoo Shofur shampoo Shofur shampoo",
+    "MoreInformation": "",
+    "Price": 3.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/care1.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Toys",
+    "Name": "Dog toys duck",
+    "Description": "Toys for dogs Dog toys, duck Toys for dogs Dog toys duck Toys for dogs Dog toys duck",
+    "MoreInformation": "",
+    "Price": 1.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/toy1.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Toys",
+    "Name": "Toys for dogs Dog toys",
+    "Description": "Toys for dogs Dog toys",
+    "MoreInformation": "",
+    "Price": 5.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/toy2.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Dog",
+    "Category": "Toys",
+    "Name": "Toys for dogs Dog toys elephant",
+    "Description": "Toys for dogs Dog toys elephant Toys for dogs Dog toys elephant Toys for dogs Dog toys elephant",
+    "MoreInformation": "",
+    "Price": 6.99,
+    "StockQuantity": 3,
+    "ImageUrl": "/images/toy3.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Care",
+    "Name": "Cat clean gloove",
+    "Description": "Cat clean gloove Cat clean gloove",
+    "MoreInformation": "",
+    "Price": 5.99,
+    "StockQuantity": 3,
+    "ImageUrl": "/images/catcare2.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Food",
+    "Name": "Cat dry food",
+    "Description": "Cat dry food Cat dry food",
+    "MoreInformation": "",
+    "Price": 0.0,
+    "StockQuantity": 0,
+    "ImageUrl": "/images/catdrufood1.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [
+      {
+        "Label": "2.2lb",
+        "Price": 12.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "11lb",
+        "Price": 19.96,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "22lb",
+        "Price": 39.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "44lb",
+        "Price": 59.99,
+        "StockQuantity": 2
+      }
+    ],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Accessories",
+    "Name": "Cat collar",
+    "Description": "Cat collar",
+    "MoreInformation": "",
+    "Price": 29.99,
+    "StockQuantity": 4,
+    "ImageUrl": "/images/nackcat1.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": "/images/nackcat2.png"
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Care",
+    "Name": "Clean house for cats",
+    "Description": "Clean house for cats clean house for cats clean house for cats",
+    "MoreInformation": "",
+    "Price": 249.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/catcare1.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Toys",
+    "Name": "cat toy rat light",
+    "Description": "cat toy rat light cat toy rat light",
+    "MoreInformation": "",
+    "Price": 2.99,
+    "StockQuantity": 3,
+    "ImageUrl": "/images/cattoy2.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Accessories",
+    "Name": "Cat waste  disposal",
+    "Description": "Cat waste  disposal Cat waste  disposal Cat waste  disposal",
+    "MoreInformation": "",
+    "Price": 299.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/catacc3.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": "/images/catacce.png\n/images/catacc2.png"
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Food",
+    "Name": "Cat dry food Essentials",
+    "Description": "Cat dry food Essentials Cat dry food Essentials Cat dry food Essentials",
+    "MoreInformation": "",
+    "Price": 0.0,
+    "StockQuantity": 0,
+    "ImageUrl": "/images/catfood3.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [
+      {
+        "Label": "2.2lb",
+        "Price": 9.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "11lb",
+        "Price": 29.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "22lb",
+        "Price": 39.99,
+        "StockQuantity": 2
+      },
+      {
+        "Label": "44lb",
+        "Price": 59.99,
+        "StockQuantity": 2
+      }
+    ],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Toys",
+    "Name": "Cat toy ball",
+    "Description": "Cat toy ball light",
+    "MoreInformation": "",
+    "Price": 6.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/cattoy3.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  },
+  {
+    "Animal": "Cat",
+    "Category": "Toys",
+    "Name": "cat toy ball",
+    "Description": "cat toy ball",
+    "MoreInformation": "",
+    "Price": 19.99,
+    "StockQuantity": 2,
+    "ImageUrl": "/images/cattoy1a.png",
+    "AvailableOptionsRaw": "",
+    "Variants": [],
+    "SecondaryImageUrlsRaw": ""
+  }
+]
