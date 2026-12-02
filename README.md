@@ -6,19 +6,28 @@ Server, ASP.NET Core Identity, Entity Framework Core and SQLite.
 The course demonstration runs locally. The repository and video are the delivery
 links; the GitHub Pages site contains documentation and the team workflow animation.
 
+The local address used in this guide is **http://localhost:5016**. The selected
+SQLite file is **`petshop-identity-authorization-test.db`** inside your checkout
+(for example, `E:\petshop-team\petshop-identity-authorization-test.db`). The port
+selects the application address; the connection string selects the database.
+
 ## Features
 
 | Area | Implemented behavior |
 | --- | --- |
-| Catalog | Browse products by animal type and category, open product details and use Quick View. |
+| Catalog | Search product names and descriptions, combine search with animal/category filters, open product details and use Quick View. |
 | Shopping bag | Select options, add products, change quantities and remove items within stock limits. |
 | Customer accounts | Register with password confirmation, sign in, sign out, edit a profile and view owned orders. |
 | Checkout | Review current prices, enter delivery details and save an order with purchase-time item snapshots. |
-| Administration | Manage products, priced variants, stock and categories; review orders and update fulfillment status. |
+| Administration | Create and edit products in a centered modal, manage priced variants, stock and categories, review orders and update fulfillment status. |
+| Administrator navigation | Open Admin Ledger and Products from the account menu; access orders, contact messages and subscribers through the dashboard. |
+| Contact and Newsletter | Save Contact Us messages and public Newsletter subscriptions; administrators can review the saved records. |
+| Feedback | Display shared success and error notices in the center of the viewport. |
 | Additional functionality | Buy Again uses the selected historical option and quantity with current prices and stock checks. |
 
-Order creation records a purchase request. Payment processing and email delivery
-are outside this demonstration's implemented scope.
+Order creation records a purchase request. Payment processing, outgoing Newsletter
+campaigns and password-reset email delivery are outside this demonstration's
+implemented scope. Saving a Newsletter subscription does not send an email.
 
 ## Prerequisites
 
@@ -48,7 +57,8 @@ dotnet --version
 ```
 
 The expected SDK version is `10.0.402`. Existing contributors should open their
-current checkout and preserve pending work before updating it.
+current checkout rather than clone over it. Preserve pending source changes and
+back up the database and product images before updating or reorganizing it.
 
 ## 2. Restore and build
 
@@ -72,51 +82,106 @@ No global EF Core tool installation is required.
 
 ## 3. Select and initialize the local database
 
-Use these settings in the same terminal that will start the application:
+The committed `appsettings.json` and `appsettings.Development.json` still contain
+the fallback `Data Source=petshop.dev.db`. The environment variable below overrides
+that fallback and explicitly selects `petshop-identity-authorization-test.db`.
+These instructions do not rename, delete or replace another database.
+
+### First setup only: initialize a new local database
+
+Use this block for a fresh checkout. An existing database is preserved. If a
+previously populated database has unexpectedly disappeared, locate its backup
+instead of creating a replacement with an empty set of accounts and products.
 
 ```powershell
 & {
-    # Use development settings and an explicit database inside this checkout.
+    # Configure the explicitly selected local development database.
     $env:ASPNETCORE_ENVIRONMENT = "Development"
     $env:DOTNET_ENVIRONMENT = "Development"
-    $demoDatabasePath = Join-Path (Get-Location).Path "petshop.dev.db"
-    $env:ConnectionStrings__PetShopDatabase = "Data Source=$demoDatabasePath"
+    $localDatabasePath = Join-Path (Get-Location).Path "petshop-identity-authorization-test.db"
 
-    # Apply all committed migrations using the Release build.
-    dotnet tool run dotnet-ef database update --project .\PetShopApp.csproj --context ApplicationDbContext --connection "$env:ConnectionStrings__PetShopDatabase" --configuration Release --no-build
-    if ($LASTEXITCODE -ne 0) { throw "Database initialization failed." }
+    if (Test-Path -LiteralPath $localDatabasePath -PathType Leaf) {
+        Write-Host "Existing database preserved: $localDatabasePath"
+    } else {
+        # Permit creation only during this explicit first-time initialization.
+        $initialConnection = "Data Source=$localDatabasePath;Mode=ReadWriteCreate"
+        dotnet tool run dotnet-ef database update --project .\PetShopApp.csproj --context ApplicationDbContext --connection "$initialConnection" --configuration Release --no-build
+        if ($LASTEXITCODE -ne 0) { throw "Database initialization failed." }
+    }
+
+    # Use the existing file for subsequent application and management commands.
+    $env:ConnectionStrings__PetShopDatabase = "Data Source=$localDatabasePath;Mode=ReadWrite"
+    Write-Host "Selected database: $localDatabasePath"
 }
 ```
 
-This creates a new SQLite database when the file does not exist and upgrades an
-existing one through the committed migrations. Normal application startup also
-checks migrations, initializes Identity roles and seeds the initial catalog.
+Migrations create the schema. The first normal application startup also initializes
+Identity roles, adds the menu's animal types and seeds sample products when the
+catalog is empty. It does **not** create customer accounts or an administrator.
 
-The default development database is `petshop.dev.db`; its database, WAL and SHM
-files are excluded by `.gitignore`. The selected environment variables last only
-for that terminal session. Repeat this section's assignments when opening a new
-terminal or intentionally selecting a different database.
+### Every new terminal: select the existing database
+
+Run this before starting the application or granting an administrator role in a
+new terminal. It stops if the expected database is missing.
+
+```powershell
+& {
+    # Select Development and the same database used by the local demonstration.
+    $env:ASPNETCORE_ENVIRONMENT = "Development"
+    $env:DOTNET_ENVIRONMENT = "Development"
+    $localDatabasePath = Join-Path (Get-Location).Path "petshop-identity-authorization-test.db"
+
+    if (!(Test-Path -LiteralPath $localDatabasePath -PathType Leaf)) {
+        throw "The selected database is missing. Locate its backup before continuing."
+    }
+
+    $env:ConnectionStrings__PetShopDatabase = "Data Source=$localDatabasePath;Mode=ReadWrite"
+    Write-Host "Selected database: $localDatabasePath"
+}
+```
+
+These assignments apply to the current terminal and its child processes. Repeat
+them in another terminal even if a Windows user environment variable was saved
+previously; that saved value may refer to another checkout. The absolute path is
+what identifies the account and product data, independently of the browser port.
+
+The committed `.gitignore` covers the default `petshop.dev.db`, but not this
+selected filename. Run the following once to keep this database and its SQLite
+sidecar files out of ordinary staging in your local checkout:
+
+```powershell
+# Add a local exclusion without changing the team's tracked .gitignore file.
+$localExcludePath = git rev-parse --git-path info/exclude
+if ($LASTEXITCODE -ne 0) { throw "Could not locate the local Git exclude file." }
+Add-Content -LiteralPath $localExcludePath -Value "`n/petshop-identity-authorization-test.db*"
+```
+
+An ignore rule is not a backup. Keep the private copies described in section 8.
 
 ## 4. Start the application
 
-After a successful build, start the application in the terminal configured above:
+Start the application in the terminal configured above:
 
 ```powershell
-# Use the compiled Release application and a predictable local address.
-dotnet run --project .\PetShopApp.csproj --configuration Release --no-build --no-launch-profile --urls "http://localhost:5177"
+# Build the checked-out sources and use the selected local address.
+dotnet run --project .\PetShopApp.csproj --configuration Release --no-launch-profile --urls "http://localhost:5016"
 ```
 
-Keep the terminal running and open **http://localhost:5177**. The expected result
+Keep the terminal running and open **http://localhost:5016**. The expected result
 is the Pet Love Care homepage. Stop the application with **Ctrl+C**.
 
 The URL above is for local Development. The launch profile is disabled so that
 its environment settings and ports do not replace the explicit demonstration
-settings.
+settings. The committed HTTP launch profile also uses port **5016**.
+
+This command includes a build so new source changes and images can be discovered.
+Use `--no-build` only after a successful build of the same checkout and the same
+configuration. For example, a Release build does not refresh older Debug output.
 
 ## 5. Create customer and administrator accounts
 
 There are no shared default passwords. Register demonstration accounts at
-**http://localhost:5177/register**.
+**http://localhost:5016/register**.
 
 Registration requires a name, a valid email address, matching passwords and a
 password with at least eight characters, an uppercase letter, a digit and a visible
@@ -124,35 +189,51 @@ special character. Public registration always assigns the **Customer** role.
 
 For customer checks, create two different accounts so that cart and order
 ownership can be verified independently. Refresh preserves authentication;
-use **End session** or **LOGOUT** to explicitly sign out.
+use **End session** or **LOGOUT** to explicitly sign out. A normal customer login
+opens the homepage; an administrator login opens **Admin Ledger**. Logout returns
+to the homepage. The header's greeting and account menu follow the current session.
 
 To prepare a local administrator:
 
 1. Start the application normally and register a dedicated account, such as
-   `admin-local@example.test`, with a password you choose.
+   `admin@email.com`, with a password you choose. This is an example address,
+   not a preconfigured account.
 2. Stop the application with **Ctrl+C**.
 3. Keep the same Development environment and SQLite connection, then run:
 
 ```powershell
-# Grant Admin to the existing local account and exit without starting a server.
-dotnet run --project .\PetShopApp.csproj --configuration Release --no-build --no-launch-profile -- --grant-development-admin "admin-local@example.test"
+# Use the exact email registered in the selected database.
+$localAdminEmail = Read-Host "Email of the local account you registered"
+if ([string]::IsNullOrWhiteSpace($localAdminEmail)) {
+    throw "A registered email address is required."
+}
+
+# Build and grant Admin, then exit without starting the web server.
+dotnet run --project .\PetShopApp.csproj --configuration Release --no-launch-profile -- --grant-development-admin "$localAdminEmail"
+if ($LASTEXITCODE -ne 0) { throw "Administrator setup failed." }
 ```
 
 4. Start the application again using the command in section 4.
-5. Sign in again with that account, then open **/admin**.
+5. End any remaining session and sign in again with that exact account. Open
+   **http://localhost:5016/admin**. The account menu should now include
+   **My Account**, **Admin Ledger**, **Products** and **End session**.
 
 The grant command is performed once per chosen account/database, not on every
 administrator login. It requires an already registered account, initialized
 Identity roles and the **Development** environment.
 
 Identity uses role memberships in `AspNetUserRoles`. Changing only `Users.Role`
-does not grant access. Keep demonstration passwords in the private course
+does not grant access: a row with `Users.Role = Admin` and only a `Customer`
+membership is still a customer for authorization. Granting the role updates the
+security stamp; signing in again loads the new permissions. The command does not
+create an account or reset its password. Keep demonstration passwords in the private course
 submission when needed for assessment; passwords and local databases do not
 belong in commits.
 
 ## 6. Prepare products for the demonstration
 
-A fresh database contains these initial products:
+After the first normal application startup, a fresh database contains these
+initial products:
 
 | Product | Animal | Category | Regular unit price | Image |
 | --- | --- | --- | --- | --- |
@@ -165,11 +246,13 @@ until products have been assigned to that animal/category.
 
 Initial stock is **zero**. As the local administrator:
 
-1. Open **/admin/products**.
+1. Open **http://localhost:5016/admin/products**, or use **Products** in the account menu.
 2. Edit a sample product, enter a positive stock quantity and save.
 3. Optionally add priced variants with distinct labels, prices and stock
    quantities to demonstrate option selection.
-4. Create additional products or categories as needed for the presentation.
+4. Create additional products or categories as needed for the presentation. Product
+   creation and editing use a centered white dialog; categories are managed on the
+   same administration page.
 
 Products with priced variants use each variant's stock. Products without priced
 variants, including same-price comma-separated options, share product stock.
@@ -186,6 +269,22 @@ Data entered on another developer's computer is not included in a fresh clone.
 If you add images for the shared demonstration, commit the selected image files
 and use matching URL paths, including exact letter case. Personal databases and
 unrelated local uploads remain outside Git.
+
+The product editor stores image **paths**, not image uploads. Copy an image into
+`wwwroot/images` (or a subfolder), then enter its web path, such as
+`/images/products/dog-food.png`. Add one gallery path per line. Restart with the
+build-enabled command in section 4 after adding new static files.
+
+To demonstrate the latest additions:
+
+- Use the header's search icon or `/catalog#catalog-search` to search names and
+  descriptions. Search can be combined with the animal and category filters.
+- Submit a message through `/contact`, then review it under
+  **Admin Ledger > Messages** (`/admin/messages`).
+- Join the Newsletter from the red footer, aligned with the Community links, then
+  review the saved email under **Admin Ledger > Subscribers** (`/admin/subscribers`).
+- Use Buy Again in a customer's order history and check the centered feedback and
+  shopping bag. Original order snapshots remain unchanged.
 
 ## 7. Run the automated tests
 
@@ -210,18 +309,101 @@ The [customer workflow record](docs/testing/core-workflow-results.md) distinguis
 tester-reported manual checks from automated test evidence. Record the actual
 tested commit and results when completing verification.
 
+Historical verification documents may record other ports and isolated database
+names. Use this README's **5016** address and explicit database selection for the
+current local setup.
+
+## 8. Preserve local data and product images
+
+Successful form submissions save to SQLite immediately; a backup is not required
+after every individual edit. Create one after a batch of product changes or at
+the end of a work session, and before migrations or repository cleanup.
+
+Back up both `petshop-identity-authorization-test.db` and `wwwroot/images`.
+The database contains image paths, account records, role memberships and orders;
+the actual image files are separate. GitHub stores committed code and images,
+not your local database records.
+
+Stop the application with **Ctrl+C**, close DB Browser, and run from the repository
+root. The following Windows PowerShell block writes a new dated copy under
+`$env:LOCALAPPDATA\PetShopAppBackups`, outside the checkout:
+
+```powershell
+& {
+    $ErrorActionPreference = "Stop"
+
+    # Identify the selected database, image directory and a new backup destination.
+    $projectRoot = (Get-Location).Path
+    $databasePath = Join-Path $projectRoot "petshop-identity-authorization-test.db"
+    $imagesPath = Join-Path $projectRoot "wwwroot\images"
+    $backupPath = Join-Path $env:LOCALAPPDATA (
+        "PetShopAppBackups\" + (Get-Date -Format "yyyyMMdd-HHmmssfff")
+    )
+    $pendingPath = "$backupPath.partial"
+
+    # Prevent writes and deletion while allowing the copy to read the database.
+    $databaseLock = [IO.File]::Open($databasePath, "Open", "Read", "Read")
+
+    try {
+        $backupWebRoot = Join-Path $pendingPath "wwwroot"
+        New-Item -ItemType Directory -Path $backupWebRoot | Out-Null
+
+        # Keep any remaining write-ahead or rollback journal with its database.
+        foreach ($suffix in @("", "-wal", "-journal")) {
+            $sourceFile = "$databasePath$suffix"
+            if (Test-Path -LiteralPath $sourceFile) {
+                Copy-Item -LiteralPath $sourceFile -Destination $pendingPath
+            }
+        }
+
+        # Preserve local images and nested product image directories.
+        Copy-Item -LiteralPath $imagesPath -Destination $backupWebRoot -Recurse -Force
+
+        # Verify the database bytes before marking the backup complete.
+        $copiedDatabase = Join-Path $pendingPath "petshop-identity-authorization-test.db"
+        if ((Get-FileHash -LiteralPath $databasePath).Hash -ne
+            (Get-FileHash -LiteralPath $copiedDatabase).Hash) {
+            throw "Database backup verification failed."
+        }
+
+        # A partial directory remains clearly marked if any previous step fails.
+        Rename-Item -LiteralPath $pendingPath -NewName (Split-Path $backupPath -Leaf)
+    }
+    finally {
+        $databaseLock.Dispose()
+    }
+
+    Write-Host "Backup completed: $backupPath"
+}
+```
+
+For example, the backup contains the database at its root and image files under
+`wwwroot/images`. A `.partial` folder is an incomplete attempt, not a confirmed
+backup. If the read lock fails, stop other processes using the database before
+retrying. The shared-memory `-shm` index can be recreated by SQLite and is not
+needed in this offline backup.
+
+Verify the first completed copy by opening that **copy** in DB Browser and checking
+known products and accounts. Keep another private copy on separate storage, such
+as an external drive. Backups contain account data and must not enter public PRs.
+For a restore, first inspect a separate copy and confirm its records and integrity;
+preserve the current files before replacing the selected database and image files.
+
 ## Main routes
 
 | Route | Purpose | Access |
 | --- | --- | --- |
 | `/` | Store homepage | Public |
-| `/catalog` | Catalog and filters | Public |
+| `/catalog` | Product search, animal/category filters and Quick View | Public |
+| `/product/{id}` | Product details | Public |
 | `/register`, `/login` | Create or access an account | Public |
 | `/cart` | Shopping bag | Public; checkout requires authentication |
 | `/checkout` | Review and place an order | Signed-in account |
 | `/order-success/{id}` | Saved order confirmation | Order owner |
 | `/profile` | Profile and customer order history | Signed-in account |
+| `/contact` | Contact Us message form | Public |
 | `/admin`, `/admin/products`, `/admin/orders` | Administration | Admin |
+| `/admin/messages`, `/admin/subscribers` | Saved contact messages and Newsletter subscribers | Admin |
 
 Administrators can advance orders through **Processing**, **Shipped** and
 **Delivered**. Customers see the saved status in their order history.
@@ -231,10 +413,12 @@ Administrators can advance orders through **Processing**, **Shipped** and
 | Symptom | Action |
 | --- | --- |
 | Required SDK is missing | Install SDK 10.0.402, reopen the terminal and run `dotnet --version` from the repository root. |
-| Port 5177 is already in use | Stop your previous application instance or use another port in `--urls`, then open that same port in the browser. |
-| Database is different from the one inspected | Check `ConnectionStrings__PetShopDatabase` in the terminal used to start the application. |
-| Administrator grant reports a missing account | Start normally, register that account, stop the app and grant access against the same database. |
-| Admin pages redirect away | Sign in again after granting the role; customer accounts do not have administrator access. |
+| Port 5016 is already in use | Stop the previous application instance before starting another one on `http://localhost:5016`. |
+| Database is different from the one inspected | Repeat section 3's existing-database selection and check the absolute path in `ConnectionStrings__PetShopDatabase`. |
+| Expected database file is missing | Stop and locate a backup. Use first-time initialization only for an intentionally new database. |
+| Administrator grant reports a missing account | Use the exact registered email, such as `admin@email.com`, in the same database; a different spelling identifies a different account. |
+| Admin pages redirect to `/?ReturnUrl=...` or menu shortcuts are missing | Confirm the account's Admin membership in Identity, then end the session and sign in again. Editing only `Users.Role` is insufficient. |
+| Recently merged features are missing | Confirm the checkout contains the PR, then run section 4 without `--no-build`; keep Debug and Release outputs distinct. |
 | Products show OUT OF STOCK | Enter positive product or variant stock in administration. |
 | A copied image does not appear | Check its committed path and letter case; rebuild and restart after adding static assets. |
 | Migration cannot acquire a lock | Stop other migration/application processes using that database and close pending DB Browser writes before investigating the migration error. |
@@ -258,6 +442,12 @@ Administrators can advance orders through **Processing**, **Shipped** and
 - [Order service tests](docs/testing/order-service.md)
 - [Checkout verification](docs/testing/checkout-price-review.md)
 - [Saved variant price editing](docs/security/product-variant-pricing.md)
+- [Product search](docs/catalog/product-search.md)
+- [Animal filters](docs/catalog/animal-filter.md)
+- [Centered product editor](docs/ui/admin-product-editor.md)
+- [Administrator menu and contact messages](docs/ui/admin-navigation-messages.md)
+- [Footer Newsletter](docs/ui/footer-newsletter.md)
+- [Shared feedback windows](docs/ui/standardized-notifications.md)
 
 ## Team workflow
 
