@@ -14,7 +14,8 @@
     padding: 0;
 }
 
-.cart-link {
+.cart-link,
+.search-link {
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -48,6 +49,7 @@
 }
 
 .cart-link .bi,
+.search-link .bi,
 .account-toggle .bi {
     color: var(--bg-color);
     font-size: 30px;
@@ -173,6 +175,7 @@
 
 /* Make keyboard focus visible against the red header. */
 .account-toggle:focus-visible,
+.search-link:focus-visible,
 .cart-link:focus-visible {
     outline: 2px solid white;
     outline-offset: 4px;
@@ -212,16 +215,6 @@
         font-size: 10px;
     }
 }
-/* Leave enough space for the account greeting on narrow screens. */
-@media (max-width: 575.98px) {
-    .header-logo .heartLogo {
-        width: 44px;
-    }
-
-    .header-logo .lettersLogo {
-        width: 110px;
-    }
-}
 /* Reserve the greeting row even when the user is signed out. */
 .header-nav-items {
     min-height: 56px;
@@ -240,4 +233,11 @@
     .account-toggle {
         width: 88px;
     }
+}
+
+/* Fit search, bag and account controls on narrow phones without changing header height. */
+@media (max-width: 359.98px) {
+    .header-nav-items { gap: 8px; }
+    .search-link, .cart-link { width: 28px; }
+    .account-toggle { width: 76px; }
 }

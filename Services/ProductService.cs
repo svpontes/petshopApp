@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using PetShopApp.Data;
 using PetShopApp.Models;
@@ -11,11 +12,11 @@ public sealed class ProductService(
     IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {
     /// <summary>
-    /// Lists products matching both the optional category and animal filters.
-    /// An empty animal filter and null category include the complete catalog.
+    /// Lists products matching the optional category, animal and text filters.
+    /// Empty filters include the complete catalog; text searches names and descriptions.
     /// </summary>
     public async Task<List<Product>> GetCatalogProductsAsync(
-        int? categoryId = null, string? animalTypeName = null)
+        int? categoryId = null, string? animalTypeName = null, string? searchTerm = null)
     {
         await using var db =
             await dbContextFactory.CreateDbContextAsync();
@@ -42,11 +43,24 @@ public sealed class ProductService(
         }
 
         // Keep the result order consistent, including duplicate names.
-        return await query
+        var products = await query
             .OrderBy(product => product.Name)
             .ThenBy(product => product.Id)
             .ToListAsync();
+
+        // Filter the current small catalog in .NET so case and accented characters follow
+        // the same rules across names and descriptions, including non-ASCII text in SQLite.
+        var terms = searchTerm?.Split((char[]?)null,
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+        return terms.Length == 0 ? products : products.Where(product => terms.All(term =>
+            ContainsSearchText(product.Name, term) || ContainsSearchText(product.Description, term)))
+            .ToList();
     }
+
+    /// <summary>Match literal partial words without treating input as SQL or a wildcard pattern.</summary>
+    private static bool ContainsSearchText(string? value, string term) =>
+        CultureInfo.InvariantCulture.CompareInfo.IndexOf(value ?? "", term,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
 
     /// <summary>Lists saved animal types for catalog filters on desktop and mobile.</summary>
     public async Task<List<AnimalType>> GetAnimalTypesAsync()
