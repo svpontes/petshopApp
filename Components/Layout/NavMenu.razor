@@ -4,6 +4,13 @@
 
 <nav class="nav d-flex justify-content-end" aria-label="Main navigation">
     <ul class="header-nav-items">
+        @* Make product search discoverable from every page that displays the main header. *@
+        <li>
+            <a href="/catalog#catalog-search" class="search-link" aria-label="Search products" title="Search products">
+                <i class="bi bi-search" aria-hidden="true"></i>
+            </a>
+        </li>
+
         @* Display the shopping bag and its existing item counter. *@
         <li>
             <a href="/cart"

@@ -67,3 +67,16 @@
     outline: 2px solid #fff;
     outline-offset: 3px;
 }
+
+/* Size logo images in their owning component so the three navigation controls fit on phones. */
+@media (max-width: 575.98px) {
+    .header .header-container { gap: 8px; }
+    .header-logo { min-width: 0; }
+    .header-logo .heartLogo { width: 40px; }
+    .header-logo .lettersLogo { width: 100px; }
+}
+
+@media (max-width: 359.98px) {
+    .header-logo .heartLogo { width: 36px; }
+    .header-logo .lettersLogo { width: 92px; }
+}

@@ -12,6 +12,108 @@ namespace PetShopApp.Tests;
 /// </summary>
 public sealed class ProductServiceTests
 {
+    /// <summary>Search supports partial words, outer whitespace and different letter case.</summary>
+    [Theory]
+    [InlineData("ALPHA", "Alpha Food")]
+    [InlineData("food", "Alpha Food|Gamma Food")]
+    [InlineData("  COLL  ", "Beta Collar")]
+    [InlineData("delta unass", "Delta Unassigned")]
+    public async Task GetCatalogProductsAsync_SearchesProductNames(string text, string expected)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var products = await database.Service.GetCatalogProductsAsync(searchTerm: text);
+        Assert.Equal(expected.Split('|'), products.Select(product => product.Name));
+    }
+
+    /// <summary>Different words can match a name and a description without broadening the results.</summary>
+    [Fact]
+    public async Task GetCatalogProductsAsync_SearchesDescriptionsAndCombinesWords()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using (var db = database.Factory.CreateDbContext())
+        {
+            var collar = await db.Products.SingleAsync(product => product.Name == "Beta Collar");
+            collar.Description = "Soft adjustable collar for cats.";
+            await db.SaveChangesAsync();
+        }
+
+        var products = await database.Service.GetCatalogProductsAsync(searchTerm: "beta SOFT");
+        Assert.Equal("Beta Collar", Assert.Single(products).Name);
+        Assert.Equal("Beta Collar", Assert.Single(await database.Service
+            .GetCatalogProductsAsync(searchTerm: "adjust")).Name);
+    }
+
+    /// <summary>Text must narrow the relationship-based filters instead of replacing either one.</summary>
+    [Theory]
+    [InlineData(1, "dog", "food", "Alpha Food")]
+    [InlineData(1, "cat", "food", "Gamma Food")]
+    [InlineData(2, "cat", "collar", "Beta Collar")]
+    [InlineData(2, "dog", "collar", "")]
+    public async Task GetCatalogProductsAsync_CombinesSearchAnimalAndCategory(
+        int category, string animal, string text, string expected)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var products = await database.Service.GetCatalogProductsAsync(category, animal, text);
+        Assert.Equal(expected.Split('|', StringSplitOptions.RemoveEmptyEntries),
+            products.Select(product => product.Name));
+    }
+
+    /// <summary>Accented names and descriptions remain discoverable without typing diacritics.</summary>
+    [Fact]
+    public async Task GetCatalogProductsAsync_SearchesAccentedCatalogText()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using (var db = database.Factory.CreateDbContext())
+        {
+            var product = await db.Products.SingleAsync(product => product.Name == "Alpha Food");
+            product.Name = "Ração Premium";
+            product.Description = "Nutrição diária";
+            await db.SaveChangesAsync();
+        }
+
+        var products = await database.Service.GetCatalogProductsAsync(searchTerm: "RACAO diaria");
+        Assert.Equal("Ração Premium", Assert.Single(products).Name);
+    }
+
+    /// <summary>Clearing text restores the selected animal/category intersection.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \t \n ")]
+    public async Task GetCatalogProductsAsync_BlankSearchKeepsOtherFilters(string? text)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var products = await database.Service.GetCatalogProductsAsync(1, "cat", text);
+        Assert.Equal("Gamma Food", Assert.Single(products).Name);
+    }
+
+    /// <summary>Wildcards and SQL-shaped input are ordinary search text, not query syntax.</summary>
+    [Theory]
+    [InlineData("%")]
+    [InlineData("_")]
+    [InlineData("' OR 1=1 --")]
+    public async Task GetCatalogProductsAsync_TreatsSearchAsLiteralText(string text)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        Assert.Empty(await database.Service.GetCatalogProductsAsync(searchTerm: text));
+        Assert.Equal(4, (await database.Service.GetCatalogProductsAsync()).Count);
+    }
+
+    /// <summary>Search results retain ordered product and variant data needed by cards and Quick Add.</summary>
+    [Fact]
+    public async Task GetCatalogProductsAsync_SearchPreservesOrderingRelationsPricesAndVariants()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var products = await database.Service.GetCatalogProductsAsync(searchTerm: "food");
+        Assert.Equal(new[] { "Alpha Food", "Gamma Food" }, products.Select(product => product.Name));
+        var alpha = products[0];
+        Assert.Equal("Dog", alpha.AnimalType.Name);
+        Assert.Equal("Food", alpha.ProductCategory!.Name);
+        Assert.Equal(10m, alpha.Price);
+        Assert.Equal(0, alpha.StockQuantity);
+        Assert.Equal(new[] { 12m, 30m }, alpha.Variants.OrderBy(variant => variant.Price).Select(variant => variant.Price));
+    }
+
     /// <summary>Animal lookup options are available even when no product is assigned to them.</summary>
     [Fact]
     public async Task GetAnimalTypesAsync_ReturnsSavedTypesAlphabetically()

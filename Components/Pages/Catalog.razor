@@ -10,7 +10,7 @@
 @inject PetShopApp.Services.CartService CartService
 
 @* --- PRODUCT CATALOG COMPONENT ---
-   Purpose: Displays available products filtered by animal and category through shareable URLs.
+   Purpose: Displays products searched by text and filtered by animal and category through shareable URLs.
    Includes features like dynamic image rendering, size badges,
    and an integrated Quick View purchasing system.
 *@
@@ -20,7 +20,41 @@
 <section class="container py-5">
     <h2 class="fw-bold text-uppercase mb-4">@CatalogHeading</h2>
 
-    @* Keep both filters in the URL so reloads, bookmarks and browser navigation restore them. *@
+    @* Submit through Blazor during interactive use; GET also preserves filters before connection. *@
+    <form method="get" action="/catalog" role="search" class="mb-4"
+          @onsubmit="ApplySearch" @onsubmit:preventDefault>
+        <div class="row">
+            <div class="col-12 col-lg-8">
+                <label for="catalog-search" class="form-label fw-bold">Search products</label>
+                <div class="input-group">
+                    <input id="catalog-search" name="q" type="search"
+                           class="form-control rounded-0" placeholder="Product name or description"
+                           aria-describedby="catalog-search-help" style="scroll-margin-top: 24px;"
+                           @bind="searchText" @bind:event="oninput" disabled="@isLoading" />
+                    <button type="submit" class="btn btn-dark rounded-0" disabled="@isLoading">
+                        <i class="bi bi-search me-1" aria-hidden="true"></i> Search
+                    </button>
+                    @if (selectedSearch.Length > 0)
+                    {
+                        <button type="button" class="btn btn-outline-dark rounded-0"
+                                @onclick="ClearSearch" disabled="@isLoading">Clear</button>
+                    }
+                </div>
+                <p id="catalog-search-help" class="form-text mb-0">Search by name or description.</p>
+            </div>
+        </div>
+
+        @if (selectedAnimal.Length > 0)
+        {
+            <input type="hidden" name="animal" value="@selectedAnimal" />
+        }
+        @if (selectedCategoryId is int searchCategory)
+        {
+            <input type="hidden" name="category" value="@searchCategory" />
+        }
+    </form>
+
+    @* Keep every applied criterion in the URL for reloads, bookmarks and browser navigation. *@
     <div class="row align-items-end g-3 mb-4">
         <div class="col-12 col-md-6 col-lg-4">
             <label for="catalog-animal" class="form-label fw-bold">Animal</label>
@@ -61,8 +95,12 @@
             <div class="col-12 col-md-auto d-flex flex-wrap align-items-center gap-3">
                 <p class="text-muted small mb-0" role="status" aria-live="polite">
                     @products.Count product(s) found.
+                    @if (selectedSearch.Length > 0)
+                    {
+                        <span>Search: “@selectedSearch”.</span>
+                    }
                 </p>
-                @if (selectedAnimal.Length > 0 || selectedCategoryId is not null)
+                @if (selectedAnimal.Length > 0 || selectedCategoryId is not null || selectedSearch.Length > 0)
                 {
                     <a href="/catalog" class="btn btn-outline-dark rounded-0">All products</a>
                 }
@@ -87,9 +125,11 @@
     {
         <div class="text-center py-5">
             <p class="lead text-muted mb-0">
-                @(selectedCategoryId is null && selectedAnimal.Length == 0
-                    ? "No products available yet."
-                    : "No products match the selected filters.")
+                @(selectedSearch.Length > 0
+                    ? "No products match your search. Try another word or clear the search."
+                    : selectedCategoryId is null && selectedAnimal.Length == 0
+                        ? "No products available yet."
+                        : "No products match the selected filters.")
             </p>
         </div>
     }
@@ -202,21 +242,46 @@
     private List<AnimalType> animalTypes = new();
     private int? selectedCategoryId;
     private string selectedAnimal = "";
+    private string searchText = "";
+    private string selectedSearch = "";
 
     [SupplyParameterFromQuery(Name = "animal")]
     public string? AnimalFilter { get; set; }
     [SupplyParameterFromQuery(Name = "category")]
     public int? CategoryFilter { get; set; }
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? SearchFilter { get; set; }
 
     private string CatalogHeading => selectedAnimal.Length == 0 ? "Products"
         : $"{animalTypes.FirstOrDefault(animal => string.Equals(animal.Name.Trim(), selectedAnimal,
             StringComparison.OrdinalIgnoreCase))?.Name ?? selectedAnimal} products";
 
-    // Updating one filter preserves the other query parameter.
+    // Updating one criterion preserves the other applied query parameters.
     private void ApplyAnimalFilter() => Navigation.NavigateTo(
         Navigation.GetUriWithQueryParameter("animal", selectedAnimal.Length == 0 ? null : selectedAnimal));
     private void ApplyCategoryFilter() => Navigation.NavigateTo(
         Navigation.GetUriWithQueryParameter("category", selectedCategoryId));
+
+    /// <summary>Apply a trimmed search without resetting the chosen animal or category.</summary>
+    private void ApplySearch()
+    {
+        if (isLoading)
+            return;
+
+        searchText = searchText.Trim();
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(
+            "q", searchText.Length == 0 ? null : searchText));
+    }
+
+    /// <summary>Remove only the text criterion while retaining the other catalog filters.</summary>
+    private void ClearSearch()
+    {
+        if (isLoading)
+            return;
+
+        searchText = "";
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("q", (string?)null));
+    }
     private bool isLoading = true;
     private string loadError = "";
 
@@ -226,17 +291,19 @@
     private Product? selectedProduct;
     private readonly Dictionary<int, ProductVariant> selectedVariants = new();
     /// <summary>
-    /// Reloads after animal links change the query on the same catalog route.
+    /// Restores applied criteria when a link, reload or browser navigation changes the query.
     /// </summary>
     protected override async Task OnParametersSetAsync()
     {
         selectedAnimal = AnimalFilter?.Trim().ToLowerInvariant() ?? "";
         selectedCategoryId = CategoryFilter;
+        selectedSearch = SearchFilter?.Trim() ?? "";
+        searchText = selectedSearch;
         await LoadCatalogAsync();
     }
 
     /// <summary>
-    /// Reloads lookup options and products matching the selected animal and category.
+    /// Reloads lookup options and products matching the selected animal, category and text.
     /// Stale asynchronous responses cannot replace a more recent selection.
     /// </summary>
     private async Task LoadCatalogAsync()
@@ -244,6 +311,7 @@
         var requestVersion = ++catalogLoadVersion;
         var requestedCategoryId = selectedCategoryId;
         var requestedAnimal = selectedAnimal;
+        var requestedSearch = selectedSearch;
         isLoading = true;
         loadError = "";
 
@@ -264,7 +332,7 @@
             }
 
             var loadedProducts = await ProductService
-                .GetCatalogProductsAsync(requestedCategoryId, requestedAnimal);
+                .GetCatalogProductsAsync(requestedCategoryId, requestedAnimal, requestedSearch);
 
             if (requestVersion != catalogLoadVersion)
                 return;
