@@ -19,7 +19,17 @@
 <PageTitle>Product Administration | Pet Love Care</PageTitle>
 
 <div class="container mt-5 pt-5 pb-5" @onkeydown="HandleFeedbackKey">
-    <h2 class="fw-bold text-uppercase mb-4">Admin Product Inventory</h2>
+    <div class="product-inventory-toolbar d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <h2 class="fw-bold text-uppercase mb-0">Admin Product Inventory</h2>
+        @if (AuthService.IsAdmin)
+        {
+            <button type="button" class="btn btn-dark rounded-0 px-4 py-2"
+                    disabled="@(isBusy || isLoading || isManagingCategories)"
+                    @onclick="OpenNewProduct">
+                <i class="bi bi-plus-lg me-2" aria-hidden="true"></i>Add New Product
+            </button>
+        }
+    </div>
 
     @* --- SECURITY LAYER --- *@
     @if (!AuthService.IsAdmin)
@@ -29,7 +39,7 @@
     else
     {
         @* Render one dismissible notice at the viewport center, without scrolling the form. *@
-        <InventoryFeedback Message="@VisibleFeedback" IsError="@(!string.IsNullOrEmpty(productError))"
+        <InventoryFeedback Message="@(isProductEditorOpen ? string.Empty : VisibleFeedback)" IsError="@(!string.IsNullOrEmpty(productError))"
                            OnDismiss="DismissFeedback" />
         @if (isLoading)
         {
@@ -43,215 +53,6 @@
 
         @* Disable editing during a load or mutation to prevent repeated submissions. *@
         <fieldset disabled="@(isBusy || isLoading || isManagingCategories)" class="border-0 p-0 m-0" style="min-width: 0;">
-        @* --- PRODUCT FORM (CREATE / EDIT) --- *@
-        <div class="card rounded-0 mb-4 shadow-sm">
-            <div class="card-header bg-dark text-white text-uppercase small fw-bold">
-                @* Toggle header text based on whether an ID exists *@
-                @(editingProduct.Id == 0 ? "Add New Product" : "Edit Product")
-            </div>
-
-            <div class="card-body">
-                <EditForm @key="editingProduct" @ref="productEditForm" Model="@editingProduct" OnValidSubmit="SaveProduct">
-                    <DataAnnotationsValidator />
-                    <ValidationSummary />
-
-                    <div class="row g-3">
-                        @* Basic Product Info Inputs *@
-                        <div class="col-md-4">
-                            <label for="admin-product-name" class="form-label small fw-bold">Product Name</label>
-                            <InputText id="admin-product-name" required maxlength="200" @bind-Value="editingProduct.Name" class="form-control rounded-0" />
-                        </div>
-
-                        @* Same-price options share this count; priced variants use their own fields below. *@
-                        @if (existingVariants.Count == 0 && pendingVariants.Count == 0)
-                        {
-                            <div class="col-md-3">
-                                <label for="admin-product-stock" class="form-label small fw-bold">Stock quantity</label>
-                                <InputNumber id="admin-product-stock" min="0" step="1"
-                                             @bind-Value="editingProduct.StockQuantity" class="form-control rounded-0" />
-                                <small class="text-muted">Units available. Zero means OUT OF STOCK.</small>
-                            </div>
-                        }
-
-                        <div class="col-md-3">
-                            <label for="admin-product-price" class="form-label small fw-bold">Price</label>
-                            <InputNumber id="admin-product-price" min="0" step="0.01" @bind-Value="editingProduct.Price" class="form-control rounded-0" />
-                        </div>
-
-                        <div class="col-md-5">
-                            <label for="admin-product-image" class="form-label small fw-bold">Primary Image Path
-
-                            </label>
-                            <InputText id="admin-product-image" @bind-Value="editingProduct.ImageUrl" class="form-control rounded-0"
-                                       placeholder="/images/imageF1.png" />
-                        </div>
-
-                        @* Image Gallery Management: Uses a raw string processed by new lines *@
-                        <div class="col-12">
-                            <label for="admin-product-gallery" class="form-label small fw-bold">Additional Image Paths</label>
-                            <InputTextArea id="admin-product-gallery" @bind-Value="secondaryImagesText" class="form-control rounded-0" rows="4" />
-                            <small class="text-muted d-block mt-2">
-                                One image path per line.<br />
-                                /images/imageB1.png<br />
-                                /images/imageFm1.png<br />
-                                /images/imageBf1.png
-                            </small>
-                        </div>
-
-                        <div class="col-12">
-                            <label for="admin-product-description" class="form-label small fw-bold">Description</label>
-                            <InputTextArea id="admin-product-description" @bind-Value="editingProduct.Description" class="form-control rounded-0" />
-                        </div>
-                        <div class="col-12">
-                        <label for="more-information" class="form-label small fw-bold">
-                            More Information
-                        </label>
-                        <InputTextArea id="more-information"
-                                    class="form-control rounded-0"
-                                    rows="4"
-                                    @bind-Value="editingProduct.MoreInformation" />
-                        </div>
-                        <div class="col-md-6">
-                            <label for="animal-type" class="form-label small fw-bold">Animal Type</label>
-                            <InputSelect id="animal-type" @bind-Value="editingProduct.AnimalTypeId"
-                                        class="form-select rounded-0">
-                                <option value="0">Select an animal type</option>
-                                @foreach (var animal in animalTypes)
-                                {
-                                    <option value="@animal.Id">@animal.Name</option>
-                                }
-                            </InputSelect>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label for="product-category" class="form-label small fw-bold">Category</label>
-                            <InputSelect id="product-category" @bind-Value="editingProduct.CategoryId"
-                                        class="form-select rounded-0">
-                                <option value="">No category selected</option>
-                                @foreach (var category in categories)
-                                {
-                                    <option value="@category.Id">@category.Name</option>
-                                }
-                            </InputSelect>
-                        </div>
-
-                        <div class="col-12">
-                                <label for="product-options" class="form-label small fw-bold">
-                                    Product Options (same price)
-                                </label>
-                                <InputText id="product-options"
-                                        class="form-control rounded-0"
-                                        @bind-Value="editingProduct.AvailableOptionsRaw"
-                                        placeholder="2.2 lb, 11 lb, 22 lb, 44 lb" />
-                                <small class="text-muted">
-                                    Separate labels with commas; all use the product price. For different prices, leave this blank and use Product Variants below. Priced variants take priority when both are present.
-                                </small>
-                            </div>
-                        @* Variant prices are optional and can be prepared before the product exists. *@
-                        <div class="col-12 border-top mt-4 pt-3">
-                            <h5>Product Variants</h5>
-                            <p class="small text-muted">
-                                Add options with their own prices. Leave all variant fields blank for a product without priced variants.
-                                New product variants are saved together when you click Create Product.
-                            </p>
-                            <div @key="newVariant" class="row g-2 align-items-end">
-                                <div class="col-12 col-md-4">
-                                    <label for="variant-label" class="form-label">Option</label>
-                                    <InputText id="variant-label" maxlength="100" class="form-control"
-                                               @bind-Value="newVariant.Label" placeholder="2.2 lb" />
-                                </div>
-                                <div class="col-12 col-md-4">
-                                    <label for="variant-price" class="form-label">Unit Price</label>
-                                    <InputNumber id="variant-price" min="0.01" step="0.01"
-                                                 class="form-control" @bind-Value="newVariant.Price" />
-                                </div>
-                                <div class="col-12 col-md-2">
-                                    <label for="variant-stock" class="form-label">Stock quantity</label>
-                                    <InputNumber id="variant-stock" min="0" step="1" class="form-control"
-                                                 @bind-Value="newVariant.StockQuantity" />
-                                </div>
-                                <div class="col-12 col-md-2">
-                                    <button type="button" class="btn btn-dark w-100" @onclick="AddVariantAsync">
-                                        Add Variant
-                                    </button>
-                                </div>
-                            </div>
-
-                            @if (pendingVariants.Count > 0)
-                            {
-                                <h6 class="mt-3">Variants to save</h6>
-                                <ul class="list-group mt-2">
-                                    @foreach (var variant in pendingVariants)
-                                    {
-                                        <li @key="variant" class="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
-                                            <span>@variant.Label — @variant.Price.ToString("C") — Stock: @variant.StockQuantity</span>
-                                            <button type="button" class="btn btn-sm btn-outline-danger"
-                                                    aria-label="@($"Remove {variant.Label}")"
-                                                    @onclick="() => RemovePendingVariant(variant)">
-                                                Remove
-                                            </button>
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                            @if (existingVariants.Count > 0)
-                            {
-                                <h6 class="mt-3">Saved variants</h6>
-                                <p class="small text-muted mb-2">Use Update price and Update stock to save each variant's changes.</p>
-                                <ul class="list-group mt-2">
-                                    @foreach (var variant in existingVariants)
-                                    {
-                                        @* Recreate numeric field validation when a refresh replaces the editor model. *@
-                                        <li @key="variant" class="list-group-item d-flex flex-wrap align-items-end gap-3">
-                                            @* Keep the saved price visible while the input holds an unsaved draft. *@
-                                            <span>@variant.Label — @(originalVariantPrices[variant.Id].ToString("C"))</span>
-                                            <div class="d-flex flex-wrap align-items-end gap-2">
-                                                <div>
-                                                    <label for="@($"saved-price-{variant.Id}")" class="form-label small">Unit price</label>
-                                                    <InputNumber id="@($"saved-price-{variant.Id}")" min="0.01" step="0.01"
-                                                                 aria-label="@($"Unit price for {variant.Label}")"
-                                                                 class="form-control rounded-0" style="max-width: 130px;"
-                                                                 @bind-Value="variant.Price" />
-                                                </div>
-                                                <button type="button" class="btn btn-outline-dark rounded-0"
-                                                        aria-label="@($"Update price for {variant.Label}")"
-                                                        @onclick="() => SaveVariantPriceAsync(variant)">Update price</button>
-                                            </div>
-                                            <div class="d-flex flex-wrap align-items-end gap-2">
-                                                <div>
-                                                    <label for="@($"saved-stock-{variant.Id}")" class="form-label small">Stock quantity</label>
-                                                    <InputNumber id="@($"saved-stock-{variant.Id}")" min="0" step="1"
-                                                                 aria-label="@($"Stock quantity for {variant.Label}")"
-                                                                 class="form-control rounded-0" style="max-width: 130px;"
-                                                                 @bind-Value="variant.StockQuantity" />
-                                                </div>
-                                                <button type="button" class="btn btn-outline-dark rounded-0"
-                                                        aria-label="@($"Update stock for {variant.Label}")"
-                                                        @onclick="() => SaveVariantStockAsync(variant)">Update stock</button>
-                                            </div>
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </div>
-
-                        @* Action Buttons for the Form *@
-                        <div class="col-12 d-flex gap-2">
-                            <button type="submit" class="btn btn-dark rounded-0">
-                                @(editingProduct.Id == 0 ? "Create Product" : "Update Product")
-                            </button>
-
-                            <button type="button" class="btn btn-outline-secondary rounded-0" @onclick="ResetForm">
-                                Cancel
-                            </button>
-                        </div>
-                    </div>
-
-                </EditForm>
-
-            </div>
-        </div>
-
         @* --- INVENTORY TABLE & SEARCH --- *@
         <div class="card rounded-0 shadow-sm">
             <div class="card-body">
@@ -298,7 +99,7 @@
                                     <td>@p.Price.ToString("C")</td>
                                     <td>@(p.Variants.Count > 0 ? p.Variants.Sum(variant => (long)variant.StockQuantity) : p.StockQuantity)</td>
                                     <td>
-                                        <button class="btn btn-sm btn-outline-primary me-2" type="button" @onclick="() => EditProduct(p)">
+                                        <button class="btn btn-sm btn-outline-primary me-2" type="button" aria-label="@($"Edit {p.Name}")" @onclick="() => EditProduct(p)">
                                             Edit
                                         </button>
                                         <button class="btn btn-sm btn-outline-danger" type="button" @onclick="() => RequestProductDeletion(p)">
@@ -320,6 +121,236 @@
             </div>
         </div>
         </fieldset>
+
+        @* A native modal keeps the editor above the page and contains keyboard focus. *@
+        @if (isProductEditorOpen)
+        {
+            <dialog @ref="productEditorDialog" class="product-editor-dialog"
+                    aria-labelledby="product-editor-title" aria-describedby="product-editor-description"
+                    @onkeydown="HandleProductEditorKeyAsync" @onkeydown:stopPropagation="true">
+                <header class="product-editor-header">
+                    <div>
+                        <h3 id="product-editor-title">@(editingProduct.Id == 0 ? "Add New Product" : "Edit Product")</h3>
+                        <p id="product-editor-description">Product information, images, options, prices and stock.</p>
+                    </div>
+                    <button type="button" class="product-editor-close" aria-label="Close product editor"
+                            disabled="@(isBusy || isLoading)" @onclick="CancelProductEditorAsync">×</button>
+                </header>
+
+                <div class="product-editor-body">
+                    <EditForm id="admin-product-form" @key="editingProduct" @ref="productEditForm" Model="@editingProduct" OnValidSubmit="SaveProduct" OnInvalidSubmit="HandleInvalidProductForm">
+                        <DataAnnotationsValidator />
+                        <fieldset disabled="@(isBusy || isLoading || isManagingCategories)" class="product-editor-fields">
+                            <ValidationSummary class="text-danger small" />
+
+                            <div class="row g-3">
+                                @* Basic Product Info Inputs *@
+                                <div class="col-lg-6">
+                                    <label for="admin-product-name" class="form-label small fw-bold">Product Name</label>
+                                    <InputText id="admin-product-name" required maxlength="200" @bind-Value="editingProduct.Name" class="form-control rounded-0" />
+                                </div>
+
+                                @* Same-price options share this count; priced variants use their own fields below. *@
+                                @if (existingVariants.Count == 0 && pendingVariants.Count == 0)
+                                {
+                                    <div class="col-md-6 col-lg-3">
+                                        <label for="admin-product-stock" class="form-label small fw-bold">Stock quantity</label>
+                                        <InputNumber id="admin-product-stock" min="0" step="1"
+                                                     @bind-Value="editingProduct.StockQuantity" class="form-control rounded-0" />
+                                        <small class="text-muted">Units available. Zero means OUT OF STOCK.</small>
+                                    </div>
+                                }
+
+                                <div class="col-md-6 col-lg-3">
+                                    <label for="admin-product-price" class="form-label small fw-bold">Price</label>
+                                    <InputNumber id="admin-product-price" min="0" step="0.01" @bind-Value="editingProduct.Price" class="form-control rounded-0" />
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="admin-product-image" class="form-label small fw-bold">Primary Image Path</label>
+                                    <InputText id="admin-product-image" @bind-Value="editingProduct.ImageUrl" class="form-control rounded-0"
+                                               placeholder="/images/imageF1.png" />
+                                </div>
+
+                                @* Image Gallery Management: Uses a raw string processed by new lines *@
+                                <div class="col-12">
+                                    <label for="admin-product-gallery" class="form-label small fw-bold">Additional Image Paths</label>
+                                    <InputTextArea id="admin-product-gallery" @bind-Value="secondaryImagesText" class="form-control rounded-0" rows="4" />
+                                    <small class="text-muted d-block mt-2">
+                                        One image path per line.<br />
+                                        /images/imageB1.png<br />
+                                        /images/imageFm1.png<br />
+                                        /images/imageBf1.png
+                                    </small>
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="admin-product-description" class="form-label small fw-bold">Description</label>
+                                    <InputTextArea id="admin-product-description" @bind-Value="editingProduct.Description" class="form-control rounded-0" />
+                                </div>
+                                <div class="col-12">
+                                    <label for="more-information" class="form-label small fw-bold">
+                                        More Information
+                                    </label>
+                                    <InputTextArea id="more-information"
+                                                   class="form-control rounded-0"
+                                                   rows="4"
+                                                   @bind-Value="editingProduct.MoreInformation" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="animal-type" class="form-label small fw-bold">Animal Type</label>
+                                    <InputSelect id="animal-type" @bind-Value="editingProduct.AnimalTypeId"
+                                                class="form-select rounded-0">
+                                        <option value="0">Select an animal type</option>
+                                        @foreach (var animal in animalTypes)
+                                        {
+                                            <option value="@animal.Id">@animal.Name</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <label for="product-category" class="form-label small fw-bold">Category</label>
+                                    <InputSelect id="product-category" @bind-Value="editingProduct.CategoryId"
+                                                class="form-select rounded-0">
+                                        <option value="">No category selected</option>
+                                        @foreach (var category in categories)
+                                        {
+                                            <option value="@category.Id">@category.Name</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+
+                                <div class="col-12">
+                                    <label for="product-options" class="form-label small fw-bold">
+                                        Product Options (same price)
+                                    </label>
+                                    <InputText id="product-options"
+                                               class="form-control rounded-0"
+                                               @bind-Value="editingProduct.AvailableOptionsRaw"
+                                               placeholder="2.2 lb, 11 lb, 22 lb, 44 lb" />
+                                    <small class="text-muted">
+                                        Separate labels with commas; all use the product price. For different prices, leave this blank and use Product Variants below. Priced variants take priority when both are present.
+                                    </small>
+                                </div>
+                                @* Variant prices are optional and can be prepared before the product exists. *@
+                                <div class="col-12 border-top mt-4 pt-3">
+                                    <h5>Product Variants</h5>
+                                    <p class="small text-muted">
+                                        Add options with their own prices. Leave all variant fields blank for a product without priced variants.
+                                        New product variants are saved together when you click Create Product.
+                                    </p>
+                                    <div @key="newVariant" class="row g-2 align-items-end">
+                                        <div class="col-12 col-md-4">
+                                            <label for="variant-label" class="form-label">Option</label>
+                                            <InputText id="variant-label" maxlength="100" class="form-control"
+                                                       @bind-Value="newVariant.Label" placeholder="2.2 lb" />
+                                        </div>
+                                        <div class="col-12 col-md-4">
+                                            <label for="variant-price" class="form-label">Unit Price</label>
+                                            <InputNumber id="variant-price" min="0.01" step="0.01"
+                                                         class="form-control" @bind-Value="newVariant.Price" />
+                                        </div>
+                                        <div class="col-12 col-md-2">
+                                            <label for="variant-stock" class="form-label">Stock quantity</label>
+                                            <InputNumber id="variant-stock" min="0" step="1" class="form-control"
+                                                         @bind-Value="newVariant.StockQuantity" />
+                                        </div>
+                                        <div class="col-12 col-md-2">
+                                            <button type="button" class="btn btn-dark w-100" @onclick="AddVariantAsync">
+                                                Add Variant
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    @if (pendingVariants.Count > 0)
+                                    {
+                                        <h6 class="mt-3">Variants to save</h6>
+                                        <ul class="list-group mt-2">
+                                            @foreach (var variant in pendingVariants)
+                                            {
+                                                <li @key="variant" class="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                                                    <span>@variant.Label — @variant.Price.ToString("C") — Stock: @variant.StockQuantity</span>
+                                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                                            aria-label="@($"Remove {variant.Label}")"
+                                                            @onclick="() => RemovePendingVariant(variant)">
+                                                        Remove
+                                                    </button>
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    @if (existingVariants.Count > 0)
+                                    {
+                                        <h6 class="mt-3">Saved variants</h6>
+                                        <p class="small text-muted mb-2">Use Update price and Update stock to save each variant's changes.</p>
+                                        <ul class="list-group mt-2">
+                                            @foreach (var variant in existingVariants)
+                                            {
+                                                @* Recreate numeric field validation when a refresh replaces the editor model. *@
+                                                <li @key="variant" class="list-group-item d-flex flex-wrap align-items-end gap-3">
+                                                    @* Keep the saved price visible while the input holds an unsaved draft. *@
+                                                    <span>@variant.Label — @(originalVariantPrices[variant.Id].ToString("C"))</span>
+                                                    <div class="d-flex flex-wrap align-items-end gap-2">
+                                                        <div>
+                                                            <label for="@($"saved-price-{variant.Id}")" class="form-label small">Unit price</label>
+                                                            <InputNumber id="@($"saved-price-{variant.Id}")" min="0.01" step="0.01"
+                                                                         aria-label="@($"Unit price for {variant.Label}")"
+                                                                         class="form-control rounded-0" style="max-width: 130px;"
+                                                                         @bind-Value="variant.Price" />
+                                                        </div>
+                                                        <button type="button" class="btn btn-outline-dark rounded-0"
+                                                                aria-label="@($"Update price for {variant.Label}")"
+                                                                @onclick="() => SaveVariantPriceAsync(variant)">Update price</button>
+                                                    </div>
+                                                    <div class="d-flex flex-wrap align-items-end gap-2">
+                                                        <div>
+                                                            <label for="@($"saved-stock-{variant.Id}")" class="form-label small">Stock quantity</label>
+                                                            <InputNumber id="@($"saved-stock-{variant.Id}")" min="0" step="1"
+                                                                         aria-label="@($"Stock quantity for {variant.Label}")"
+                                                                         class="form-control rounded-0" style="max-width: 130px;"
+                                                                         @bind-Value="variant.StockQuantity" />
+                                                        </div>
+                                                        <button type="button" class="btn btn-outline-dark rounded-0"
+                                                                aria-label="@($"Update stock for {variant.Label}")"
+                                                                @onclick="() => SaveVariantStockAsync(variant)">Update stock</button>
+                                                    </div>
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                </div>
+                            </div>
+                        </fieldset>
+                    </EditForm>
+                </div>
+
+                @* Keep actions available while only the form body scrolls. *@
+                <footer class="product-editor-footer">
+                    <button type="button" class="btn btn-outline-secondary" disabled="@(isBusy || isLoading)"
+                            @onclick="CancelProductEditorAsync">Cancel</button>
+                    <button type="submit" form="admin-product-form" class="btn btn-dark"
+                            disabled="@(isBusy || isLoading || isManagingCategories)">
+                        @(isBusy ? "SAVING..." : editingProduct.Id == 0 ? "Create Product" : "Update Product")
+                    </button>
+                </footer>
+
+                @* Notices belong inside the native top layer so they stay visible over the editor. *@
+                @if (!closeProductEditorAfterRender && !string.IsNullOrEmpty(VisibleFeedback))
+                {
+                    <div class="product-editor-notice-layer">
+                        <section class="product-editor-notice"
+                                 role="@(!string.IsNullOrEmpty(productError) ? "alert" : "status")"
+                                 aria-live="@(!string.IsNullOrEmpty(productError) ? "assertive" : "polite")" aria-atomic="true">
+                            <button type="button" class="product-editor-notice-close" aria-label="Dismiss message"
+                                    @onclick="DismissFeedback">×</button>
+                            <strong>@(!string.IsNullOrEmpty(productError) ? "Please review" : "Success")</strong>
+                            <p>@VisibleFeedback</p>
+                        </section>
+                    </div>
+                }
+            </dialog>
+        }
 
         @* The native modal stays centered and contains focus until the decision is made. *@
         <dialog @ref="productDeleteDialog" class="product-delete-dialog"
@@ -368,6 +399,12 @@
     private bool isBusy;
     private bool isManagingCategories;
     private CategoryManager? categoryManager;
+    // The editor is created on demand, leaving the inventory layout and scroll position stable.
+    private bool isProductEditorOpen;
+    private bool openProductEditorAfterRender;
+    private bool closeProductEditorAfterRender;
+    private ElementReference productEditorDialog;
+    private IJSObjectReference? productEditorModule;
     private ElementReference productDeleteDialog;
     private IJSObjectReference? productDeleteModule;
     private Product? productToDelete;
@@ -508,12 +545,71 @@
         originalVariantPrices = existingVariants.ToDictionary(variant => variant.Id, variant => variant.Price);
     }
 
+    /// <summary>Opens a blank editor without inserting a product or moving the inventory list.</summary>
+    private void OpenNewProduct()
+    {
+        if (isBusy || isLoading || isManagingCategories || isProductEditorOpen || productToDelete is not null)
+            return;
+
+        ResetForm();
+        isProductEditorOpen = true;
+        openProductEditorAfterRender = true;
+    }
+
+    /// <summary>Discards unsaved product fields and pending variants while retaining the list filter.</summary>
+    private async Task CancelProductEditorAsync()
+    {
+        if (isBusy || isLoading)
+            return;
+
+        await CloseProductEditorAsync();
+        ResetForm();
+    }
+
+    /// <summary>Closes presentation after an action without converting a saved product into a failed save.</summary>
+    private async Task CloseProductEditorAsync()
+    {
+        try
+        {
+            if (productEditorModule is not null)
+                await productEditorModule.InvokeVoidAsync("close", productEditorDialog);
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException)
+        {
+            Logger.LogWarning(exception, "The product editor could not close its client presentation.");
+        }
+        finally
+        {
+            // Removing the dialog also lets the client cleanup restore scrolling after a disconnect.
+            isProductEditorOpen = false;
+            openProductEditorAfterRender = false;
+            closeProductEditorAfterRender = false;
+        }
+    }
+
+    // Dismiss a centered notice first; a second Escape cancels the unsaved editor.
+    private async Task HandleProductEditorKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key != "Escape" || isBusy || isLoading)
+            return;
+
+        if (!string.IsNullOrEmpty(VisibleFeedback)) DismissFeedback();
+        else await CancelProductEditorAsync();
+    }
+
+    /// <summary>Keep invalid input in the editor and provide feedback at the visible center.</summary>
+    private void HandleInvalidProductForm()
+    {
+        DismissFeedback();
+        productError = "Please correct the highlighted fields before saving the product.";
+    }
+
     /// <summary>
     /// Copies editable fields without sharing tracked entities with the edit form.
     /// </summary>
     private void EditProduct(Product product)
     {
-        if (isBusy || isLoading)
+        if (isBusy || isLoading || isManagingCategories || isProductEditorOpen || productToDelete is not null)
             return;
 
         editingProduct = new Product
@@ -531,6 +627,8 @@
             SecondaryImageUrlsRaw = product.SecondaryImageUrlsRaw,
             AvailableOptionsRaw = product.AvailableOptionsRaw
         };
+        isProductEditorOpen = true;
+        openProductEditorAfterRender = true;
         originalProductStock = product.StockQuantity;
         InitializeVariantEditors(product.Variants);
         secondaryImagesText = product.SecondaryImageUrlsRaw;
@@ -546,7 +644,7 @@
     /// </summary>
     private async Task SaveProduct()
     {
-        if (isBusy || isLoading)
+        if (!isProductEditorOpen || isBusy || isLoading || isManagingCategories)
             return;
 
         isBusy = true;
@@ -563,9 +661,10 @@
                 variantsToSave.Add(enteredVariant);
 
             await ProductAdministration.SaveProductAsync(editingProduct, variantsToSave, originalProductStock);
-            ResetForm();
             inventoryMessage = isNew ? "Product created successfully." : "Product updated successfully.";
             await RefreshInventoryAsync();
+            // Close after rendering enabled controls so keyboard focus can return to the opener.
+            closeProductEditorAfterRender = true;
         }
         catch (ArgumentException exception)
         {
@@ -589,7 +688,7 @@
     /// <summary>Opens confirmation without changing the product or calling the deletion service.</summary>
     private void RequestProductDeletion(Product product)
     {
-        if (isBusy || isLoading || isManagingCategories || productToDelete is not null)
+        if (isBusy || isLoading || isManagingCategories || isProductEditorOpen || productToDelete is not null)
             return;
 
         DismissFeedback();
@@ -601,6 +700,34 @@
     /// <summary>Waits until the selected product name is rendered before opening the modal.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (disposed)
+            return;
+
+        if (closeProductEditorAfterRender)
+        {
+            await CloseProductEditorAsync();
+            ResetForm(clearFeedback: false);
+            await InvokeAsync(StateHasChanged);
+        }
+
+        if (openProductEditorAfterRender)
+        {
+            openProductEditorAfterRender = false;
+            try
+            {
+                productEditorModule ??= await JS.InvokeAsync<IJSObjectReference>(
+                    "import", "./js/productEditorDialog.js");
+                await productEditorModule.InvokeVoidAsync("show", productEditorDialog);
+            }
+            catch (Exception exception) when (exception is JSException or InvalidOperationException)
+            {
+                Logger.LogError(exception, "Product editor could not be opened.");
+                isProductEditorOpen = false;
+                productError = "We couldn't open the product editor. Please try again.";
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
         if (!openProductDeleteAfterRender || disposed)
             return;
 
@@ -678,6 +805,15 @@
     public async ValueTask DisposeAsync()
     {
         disposed = true;
+        if (productEditorModule is not null)
+        {
+            try
+            {
+                await productEditorModule.InvokeVoidAsync("close", productEditorDialog);
+                await productEditorModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
         if (productDeleteModule is null)
             return;
         try { await productDeleteModule.DisposeAsync(); }
@@ -689,7 +825,7 @@
     /// </summary>
     private async Task AddVariantAsync()
     {
-        if (isBusy || isLoading)
+        if (!isProductEditorOpen || isBusy || isLoading || isManagingCategories)
             return;
 
         isBusy = true;
@@ -743,7 +879,7 @@
     /// </summary>
     private async Task SaveVariantPriceAsync(ProductVariant variant)
     {
-        if (isBusy || isLoading || isManagingCategories)
+        if (!isProductEditorOpen || isBusy || isLoading || isManagingCategories)
             return;
 
         DismissFeedback();
@@ -792,7 +928,7 @@
     /// </summary>
     private async Task SaveVariantStockAsync(ProductVariant variant)
     {
-        if (isBusy || isLoading || isManagingCategories)
+        if (!isProductEditorOpen || isBusy || isLoading || isManagingCategories)
             return;
         DismissFeedback();
         var field = new FieldIdentifier(variant, nameof(ProductVariant.StockQuantity));
@@ -862,7 +998,7 @@
     // Removing a pending row changes only this form, never a saved product or order.
     private void RemovePendingVariant(ProductVariantDraft variant)
     {
-        if (!isBusy && !isLoading)
+        if (isProductEditorOpen && !isBusy && !isLoading)
             pendingVariants.Remove(variant);
     }
 
@@ -877,7 +1013,7 @@
     }
 
     // Replace form models so previous validation state is cleared after a successful action.
-    private void ResetForm()
+    private void ResetForm(bool clearFeedback = true)
     {
         editingProduct = new Product();
         newVariant = new VariantInput();
@@ -887,9 +1023,8 @@
         originalVariantStock.Clear();
         originalVariantPrices.Clear();
         originalProductStock = 0;
-        productError = "";
-        variantMessage = "";
-        inventoryMessage = "";
+        productEditForm = null;
+        if (clearFeedback) DismissFeedback();
     }
 
     // Use the existing placeholder when an image path has not been supplied.
