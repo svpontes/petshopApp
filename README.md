@@ -11,6 +11,9 @@ SQLite file is **`petshop-identity-authorization-test.db`** inside your checkout
 (for example, `E:\petshop-team\petshop-identity-authorization-test.db`). The port
 selects the application address; the connection string selects the database.
 
+For the shared demonstration version, local database setup and team recording
+instructions, see the [Clone and video guide](docs/delivery/clone-and-video-guide.md).
+
 ## Features
 
 | Area | Implemented behavior |
