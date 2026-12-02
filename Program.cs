@@ -101,6 +101,8 @@ builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<OrderService>();
 // Register order creation and customer order history services.
 builder.Services.AddScoped<CustomerOrderHistoryService>();
+// Persist public newsletter opt-ins using a fresh context for every submission.
+builder.Services.AddScoped<NewsletterSubscriptionService>();
 
 // Build the application after registering all required services.
 var app = builder.Build();

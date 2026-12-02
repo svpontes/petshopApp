@@ -55,6 +55,7 @@
 
     .footerSection-mainContent {
       flex-direction: column;
+      flex-wrap: wrap;
       gap: 35px;
 
       @media (min-width: 768px) {
@@ -63,6 +64,7 @@
       }
 
       .footerSection-logoContainer {
+        min-width: 0;
         .footerSection-heartLogo {
           @media (min-width: 768px) {
             width: 80px;
@@ -74,6 +76,7 @@
         }
 
         .footerSection-socialMediaSection {
+          min-width: 0;
           gap: 10px;
 
           @media (min-width: 768px) {
@@ -90,6 +93,8 @@
           }
 
           .socialMediaSection-lettersLogo {
+            max-width: 100%;
+            height: auto;
             @media (min-width: 768px) {
               width: 180px;
             }
@@ -121,15 +126,31 @@
       }
 
       .footerSection-linksContainer {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+        width: 100%;
+        min-width: 0;
+
+        @media (min-width: 576px) {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        /* Reserve one shared row for the four link columns and Newsletter. */
         @media (min-width: 768px) {
-          gap: 32px;
+          flex: 1 1 680px;
+          grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(210px, 2fr);
+          align-items: start;
+          gap: 18px;
         }
 
         @media (min-width: 1200px) {
-          gap: 50px;
+          gap: 20px;
         }
 
         .linksContainer-list {
+          min-width: 0;
+          overflow-wrap: anywhere;
           text-align: center;
 
           @media (min-width: 768px) {
@@ -215,4 +236,90 @@
       }
     }
   }
+}
+
+/* Match the compact reference while inheriting the footer's red background. */
+.footer-newsletter {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: 360px;
+    min-width: 0;
+    margin: 0;
+    color: #fff;
+}
+
+.footer-newsletter h2 {
+    margin: 0 0 8px;
+    color: #fff;
+    font-size: var(--p-base);
+    font-weight: var(--f-semibold);
+    line-height: 1.5;
+    text-transform: uppercase;
+}
+
+/* At desktop widths the subscription is the column immediately after Community. */
+@media (min-width: 768px) {
+    .footer-newsletter { grid-column: auto; }
+}
+
+@media (min-width: 1200px) {
+    .footer-newsletter h2 { font-size: var(--p-big); }
+}
+
+.newsletter-form { margin: 0; }
+
+/* Keep the email field and JOIN button together without squeezing mobile layouts. */
+.newsletter-controls {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 85%);
+}
+
+.newsletter-controls input {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 11px 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-size: .85rem;
+}
+
+.newsletter-controls input::placeholder { color: rgb(255 255 255 / 85%); opacity: 1; }
+.newsletter-controls input:focus { outline: none; }
+.newsletter-controls:focus-within { outline: 2px solid #fff; outline-offset: 3px; }
+
+.newsletter-controls button {
+    flex: 0 0 auto;
+    min-width: 68px;
+    padding: 10px 14px;
+    border: 0;
+    border-left: 1px solid rgb(255 255 255 / 85%);
+    border-radius: 0;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.newsletter-controls button:hover { background: rgb(255 255 255 / 14%); }
+.newsletter-controls button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.newsletter-controls:disabled { opacity: .65; }
+.newsletter-controls:disabled button { cursor: wait; }
+
+/* Keep the explanation readable against the red footer rather than using muted gray. */
+.footer-newsletter .newsletter-hint {
+    margin: 10px 0 0;
+    padding: 0;
+    color: rgb(255 255 255 / 90%);
+    font-size: .75rem;
+    line-height: 1.5;
 }
