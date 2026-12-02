@@ -1,3 +1,7 @@
+@using PetShopApp.Services
+@inject NewsletterSubscriptionService NewsletterSubscriptions
+@inject ILogger<Footer> Logger
+
 <footer class="footer w-100">
     <section class="footerSection d-flex flex-column">
         <div class="footerSection-mainContent d-flex">
@@ -17,7 +21,7 @@
                     </ul>
                 </div>
             </div>
-            <div class="footerSection-linksContainer d-flex flex-row justify-content-between">
+            <div class="footerSection-linksContainer">
                 <ul class="linksContainer-list">
                     <li><p>SHOP</p></li>
                     <li><a href="#">Category</a></li>
@@ -46,6 +50,30 @@
                     <li><a href="#">Adoption partners</a></li>
                     <li><a href="#">FAQs</a></li>
                 </ul>
+
+                @* Align Newsletter with Community inside the shared footer links row. *@
+                <section class="footer-newsletter" aria-labelledby="footer-newsletter-title"
+                         aria-busy="@(isSubscribing ? "true" : "false")">
+                    <h2 id="footer-newsletter-title">Newsletter</h2>
+
+                    @* Server validation feeds the shared centered notice instead of a browser tooltip. *@
+                    <form class="newsletter-form" novalidate @onsubmit="SubscribeAsync" @onsubmit:preventDefault>
+                        <label for="footer-newsletter-email" class="visually-hidden">Your email address</label>
+                        <fieldset class="newsletter-controls" disabled="@(!isInteractive || isSubscribing)">
+                            <input id="footer-newsletter-email" type="email" autocomplete="email"
+                                   inputmode="email" maxlength="254" required placeholder="Your email"
+                                   aria-describedby="footer-newsletter-hint"
+                                   @bind="newsletterEmail" @bind:event="oninput" />
+                            <button type="submit">@(isSubscribing ? "JOINING..." : "JOIN")</button>
+                        </fieldset>
+                        <p id="footer-newsletter-hint" class="newsletter-hint">
+                            Subscribe to get special offers and first look at new products.
+                        </p>
+                    </form>
+
+                    <InventoryFeedback Message="@newsletterMessage" Title="Newsletter" IsError="@newsletterFailed"
+                                       OnDismiss="DismissNewsletterFeedback" />
+                </section>
             </div>
         </div>
 
@@ -69,3 +97,68 @@
         </div>
     </section>
 </footer>
+
+@code {
+    private string newsletterEmail = "";
+    private string newsletterMessage = "";
+    private bool newsletterFailed;
+    private bool isSubscribing;
+    private bool isInteractive;
+
+    /// <summary>Enable the form only after Blazor can handle submission without a page reload.</summary>
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        isInteractive = true;
+        StateHasChanged();
+    }
+
+    /// <summary>Persist the opt-in and retain the entered address if validation or saving fails.</summary>
+    private async Task SubscribeAsync()
+    {
+        if (!isInteractive || isSubscribing)
+            return;
+
+        isSubscribing = true;
+        DismissNewsletterFeedback();
+
+        try
+        {
+            var result = await NewsletterSubscriptions.SubscribeAsync(newsletterEmail);
+            if (result == NewsletterSubscriptionStatus.Subscribed)
+            {
+                newsletterEmail = "";
+                newsletterMessage = "Thanks for subscribing! You're now on our mailing list.";
+            }
+            else
+            {
+                newsletterMessage = "This email is already subscribed to our newsletter.";
+            }
+        }
+        catch (ArgumentException exception)
+        {
+            newsletterFailed = true;
+            newsletterMessage = exception.Message;
+        }
+        catch (Exception exception)
+        {
+            // Report the failure without logging the visitor's submitted email address.
+            Logger.LogError(exception, "Newsletter subscription failed.");
+            newsletterFailed = true;
+            newsletterMessage = "We couldn't save your subscription. Please try again.";
+        }
+        finally
+        {
+            isSubscribing = false;
+        }
+    }
+
+    /// <summary>Close this form's notice without changing the address or another component's feedback.</summary>
+    private void DismissNewsletterFeedback()
+    {
+        newsletterMessage = "";
+        newsletterFailed = false;
+    }
+}

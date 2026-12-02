@@ -53,6 +53,24 @@
                             </a>
                         </li>
 
+                        @if (AuthService.IsAdmin)
+                        {
+                            @* Show administration shortcuts only for the current Identity administrator. *@
+                            <li>
+                                <a href="/admin" class="dropdown-item">
+                                    <i class="bi bi-speedometer2" aria-hidden="true"></i>
+                                    Admin Ledger
+                                </a>
+                            </li>
+                            <li>
+                                <a href="/admin/products" class="dropdown-item">
+                                    <i class="bi bi-box-seam" aria-hidden="true"></i>
+                                    Products
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider" /></li>
+                        }
+
                         <li>
                             @* Use the existing protected logout flow. *@
                             <AccountForm Action="/account/logout">
