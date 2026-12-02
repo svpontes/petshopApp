@@ -106,6 +106,26 @@ builder.Services.AddScoped<NewsletterSubscriptionService>();
 
 // Build the application after registering all required services.
 var app = builder.Build();
+// Export only public catalog data, then exit without migrations, seeding or a web server.
+if (args.Length > 0 && args[0] == "--export-demo-catalog")
+{
+    if (args.Length != 2)
+        throw new InvalidOperationException("Usage: --export-demo-catalog <catalog.json-output-path>");
+
+    var backupDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "PetShopAppBackups", "catalog-export");
+    var result = await DemoCatalogExporter.ExportAsync(
+        connectionString, app.Environment, args[1], backupDirectory);
+    Console.WriteLine("Source database: " + Path.GetFullPath(
+        new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource,
+        app.Environment.ContentRootPath));
+    Console.WriteLine($"Public catalog: {result.OutputPath}");
+    Console.WriteLine($"Products: {result.ProductCount}; variants: {result.VariantCount}; verified local images: {result.ImageFiles.Count}.");
+    if (result.BackupPath is not null)
+        Console.WriteLine($"Previous catalog backup: {result.BackupPath}");
+    return;
+}
 // Run local role setup only when explicitly requested from the command line.
 if (args.Length > 0 && args[0] == "--grant-development-admin")
 {
@@ -124,7 +144,9 @@ using (var scope = app.Services.CreateScope())
 
     await using var dbContext = await factory.CreateDbContextAsync();
 
-    await ProductSeeder.SeedAsync(dbContext);
+    // Populate only an empty Development catalog; existing products, accounts and orders stay unchanged.
+    await ProductSeeder.SeedAsync(dbContext,
+        includeDemonstrationCatalog: app.Environment.IsDevelopment());
     await IdentityDataInitializer.InitializeAsync(scope.ServiceProvider);
 }
 

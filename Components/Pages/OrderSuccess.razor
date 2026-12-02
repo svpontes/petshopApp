@@ -36,7 +36,7 @@
                     <p>Your order has been placed successfully.</p>
                 </div>
 
-                <div class="card rounded-0 mb-4">
+                <div class="card product-surface border-0 rounded-0 mb-4">
                     <div class="card-body">
                         <h2 class="h5 fw-bold">
                             Order #@order.Id
@@ -67,7 +67,7 @@
                         <ul class="list-group list-group-flush">
                             @foreach (var item in order.OrderItems)
                             {
-                                <li class="list-group-item px-0">
+                                <li class="list-group-item product-surface border-0 p-3 mb-3">
                                     <strong>@item.ProductName</strong>
 
                                     @if (!string.IsNullOrWhiteSpace(item.Size))

@@ -48,7 +48,7 @@ else
     }
     else if (orders.Count == 0)
     {
-        <div class="border p-4 text-center">
+        <div class="product-surface border-0 p-4 text-center">
             <h3 class="h5 fw-bold">No orders yet.</h3>
 
             <p class="text-secondary">
@@ -64,7 +64,7 @@ else
     {
         @foreach (var order in orders)
         {
-            <article @key="order.Id" class="card rounded-0 mb-3">
+            <article @key="order.Id" class="card product-surface border-0 rounded-0 mb-3">
                 <div class="card-body">
                     <div class="d-flex flex-wrap justify-content-between gap-3">
                         <div>
@@ -121,7 +121,7 @@ else
                                                     {
                                                         <img src="@item.ImageUrl"
                                                              alt="@item.ProductName"
-                                                             class="order-history-product-image"
+                                                             class="order-history-product-image product-surface-image"
                                                              width="80"
                                                              height="80"
                                                              loading="lazy"
@@ -129,7 +129,7 @@ else
                                                     }
                                                     else
                                                     {
-                                                        <span class="order-history-image-placeholder"
+                                                        <span class="order-history-image-placeholder product-surface-image"
                                                               role="img"
                                                               aria-label="Product image unavailable">
                                                             <i class="bi bi-image"

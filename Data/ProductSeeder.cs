@@ -1,5 +1,3 @@
-//Rebecca's mock data
-
 using Microsoft.EntityFrameworkCore;
 using PetShopApp.Models;
 
@@ -7,8 +5,9 @@ namespace PetShopApp.Data
 {
     public static class ProductSeeder
     {
+        // Keep legacy callers unchanged; application startup opts into the demo only in Development.
         public static async Task SeedAsync(
-            ApplicationDbContext context)
+            ApplicationDbContext context, bool includeDemonstrationCatalog = false)
         {
             await context.Database.MigrateAsync();
 
@@ -38,6 +37,13 @@ namespace PetShopApp.Data
 
             if (!await context.Products.AnyAsync())
             {
+                // A new local checkout receives the shared catalog, while populated databases are preserved.
+                if (includeDemonstrationCatalog)
+                {
+                    await DemoCatalogSeeder.SeedEmptyCatalogAsync(context);
+                    return;
+                }
+
                 var dog = await context.AnimalTypes
                     .FirstAsync(a => a.Name.Trim().ToUpper() == "DOG");
 

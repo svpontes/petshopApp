@@ -16,7 +16,13 @@
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
   </ItemGroup>
-  
+
+  <ItemGroup>
+    <!-- Bundle the versioned demo data independently of the process working directory. -->
+    <Content Remove="Data/DemoCatalog/catalog.json" />
+    <EmbeddedResource Include="Data/DemoCatalog/catalog.json" LogicalName="PetShopApp.DemoCatalog.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="PetShopApp.Tests/**/*.cs" />
     <Content Remove="PetShopApp.Tests/**/*" />
@@ -24,4 +30,4 @@
     <None Remove="PetShopApp.Tests/**/*" />
   </ItemGroup>
 
-</Project>  
+</Project>
